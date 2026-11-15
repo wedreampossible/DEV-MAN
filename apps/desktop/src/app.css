@@ -244,3 +244,86 @@ footer {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* Interactive frontend preview */
+
+aside button {
+  cursor: pointer;
+  border-radius: 7px;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+aside button:hover {
+  background: #202e3e;
+  color: #e2e8f0;
+}
+
+aside button.selected {
+  background: #183d3b;
+  color: #65e7cf;
+  font-weight: 600;
+}
+
+button:focus-visible {
+  outline: 2px solid #65e7cf;
+  outline-offset: 3px;
+}
+
+.module-card {
+  font-family: inherit;
+  text-align: left;
+  color: inherit;
+  background: #18212e;
+  border: 1px solid #2a3648;
+  padding: 20px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.module-card:hover {
+  background: #202c3c;
+  border-color: #21c7a8;
+}
+
+.module-card p {
+  margin: 7px 0 0;
+}
+
+.notice {
+  border-left: 3px solid #21c7a8;
+}
+
+.feature-card {
+  min-height: 78px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.back-button {
+  background: #183d3b;
+  color: #65e7cf;
+  font-family: inherit;
+  font-size: 13px;
+  border: 1px solid #28635e;
+  border-radius: 7px;
+  padding: 11px 18px;
+  margin-top: 24px;
+  cursor: pointer;
+}
+
+@media (max-width: 760px) {
+  aside {
+    display: flex;
+  }
+
+  .brand {
+    margin-bottom: 12px;
+  }
+
+  .sidebar-footer {
+    display: none;
+  }
+}

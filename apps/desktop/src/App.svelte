@@ -1,14 +1,118 @@
 <script lang="ts">
   const modules = [
-    { name: 'Projects', detail: 'Project workspace and history' },
-    { name: 'Project Builder', detail: 'Templates and component matching' },
-    { name: 'Device Inventory', detail: 'Computers, boards and hardware' },
-    { name: 'Development Tools', detail: 'SDKs, compilers and utilities' },
-    { name: 'Firmware & Source', detail: 'Upstream releases and tracking' },
-    { name: 'AI Engineering Council', detail: 'Providers and shared context' },
-    { name: 'Jobs & Approvals', detail: 'Controlled execution workflows' },
-    { name: 'Evidence & Backups', detail: 'Tests, records and recovery' }
+    {
+      name: 'Projects',
+      detail: 'Project workspace and history',
+      icon: '01',
+      features: [
+        'Local project catalog',
+        'Project status and milestones',
+        'Source repositories',
+        'Development history',
+        'Project documentation',
+        'Project backups'
+      ]
+    },
+    {
+      name: 'Project Builder',
+      detail: 'Templates and component matching',
+      icon: '02',
+      features: [
+        'Universal project template library',
+        'Hardware and software requirements',
+        'Component compatibility matching',
+        'Owned inventory matching',
+        'Missing parts and alternatives',
+        'Build instructions and checklists'
+      ]
+    },
+    {
+      name: 'Device Inventory',
+      detail: 'Computers, boards and hardware',
+      icon: '03',
+      features: [
+        'Computer and mobile device inventory',
+        'Microcontrollers and development boards',
+        'Sensors and electronic components',
+        'Unknown component identification',
+        'Verified compatibility records',
+        'Hardware specifications'
+      ]
+    },
+    {
+      name: 'Development Tools',
+      detail: 'SDKs, compilers and utilities',
+      icon: '04',
+      features: [
+        'Installed development tools',
+        'Programming language toolchains',
+        'Android SDK and platform tools',
+        'Game development environments',
+        'Tool versions and requirements',
+        'Installation and update planning'
+      ]
+    },
+    {
+      name: 'Firmware & Source',
+      detail: 'Upstream releases and tracking',
+      icon: '05',
+      features: [
+        'Firmware release catalog',
+        'Android ROM and kernel sources',
+        'Upstream repository tracking',
+        'Version and compatibility history',
+        'Per-item auto-update preferences',
+        'Verified downloads and archives'
+      ]
+    },
+    {
+      name: 'AI Engineering Council',
+      detail: 'Providers and shared context',
+      icon: '06',
+      features: [
+        'SAM development coordination',
+        'WILKO AI integration review',
+        'LUMO security review',
+        'GEMINI systems integration',
+        'Local Codex implementation',
+        'Shared project memory and handoffs',
+        'Local AI model integration',
+        'Provider selection and connection status'
+      ]
+    },
+    {
+      name: 'Jobs & Approvals',
+      detail: 'Controlled execution workflows',
+      icon: '07',
+      features: [
+        'Pending and completed jobs',
+        'Execution plans and permissions',
+        'Explicit owner authorization',
+        'Worker lifecycle tracking',
+        'Cancellation and recovery',
+        'Audit history'
+      ]
+    },
+    {
+      name: 'Evidence & Backups',
+      detail: 'Tests, records and recovery',
+      icon: '08',
+      features: [
+        'Build and test reports',
+        'Security review records',
+        'Dependency inventories',
+        'Git checkpoints',
+        'Verified project backups',
+        'Recovery verification'
+      ]
+    }
   ];
+
+  let active = $state('Overview');
+
+  let selected = $derived(
+    modules.find(item => item.name === active)
+  );
 </script>
 
 <div class="layout">
@@ -23,70 +127,130 @@
 
     <div class="section-label">WORKSPACE</div>
 
-    <div class="selected">Overview</div>
+    <button
+      type="button"
+      class:selected={active === 'Overview'}
+      aria-current={active === 'Overview' ? 'page' : undefined}
+      onclick={() => active = 'Overview'}
+    >
+      Overview
+    </button>
 
     {#each modules as item}
-      <button disabled>{item.name}</button>
+      <button
+        type="button"
+        class:selected={active === item.name}
+        aria-current={active === item.name ? 'page' : undefined}
+        onclick={() => active = item.name}
+      >
+        {item.name}
+      </button>
     {/each}
 
     <div class="sidebar-footer">
       <span class="indicator"></span>
-      Foundation preview
+      Interface preview
     </div>
   </aside>
 
   <main>
     <header>
-      <span>WORKSPACE / OVERVIEW</span>
+      <span>WORKSPACE / {active.toUpperCase()}</span>
       <span class="version">v0.1.0</span>
     </header>
 
-    <section class="hero">
-      <div class="eyebrow">UNIVERSAL DEVELOPMENT MANAGER</div>
-      <h1>Your engineering headquarters.</h1>
-      <p>
-        One local workspace for software, hardware, projects,
-        development tools and AI collaboration.
-      </p>
-      <div class="badge">FOUNDATION BUILD — NON-OPERATIONAL</div>
-    </section>
+    {#if active === 'Overview'}
+      <section class="hero">
+        <div class="eyebrow">UNIVERSAL DEVELOPMENT MANAGER</div>
+        <h1>Your engineering headquarters.</h1>
+        <p>
+          One local workspace for software, hardware, projects,
+          development tools and AI collaboration.
+        </p>
+        <div class="badge">FOUNDATION BUILD - NON-OPERATIONAL</div>
+      </section>
 
-    <section class="summary">
-      <article>
-        <small>APPLICATION MODE</small>
-        <h2>Static preview</h2>
-        <p>No operational controls enabled.</p>
-      </article>
-
-      <article>
-        <small>AI PROVIDERS</small>
-        <h2>Not connected</h2>
-        <p>Shared-context integration planned.</p>
-      </article>
-
-      <article>
-        <small>SECURITY ACCEPTANCE</small>
-        <h2>Pending</h2>
-        <p>Formal M0 acceptance not granted.</p>
-      </article>
-    </section>
-
-    <h2 class="heading">Planned engineering modules</h2>
-
-    <section class="modules">
-      {#each modules as item}
+      <section class="summary">
         <article>
-          <div class="module-title">
-            <strong>{item.name}</strong>
-            <span>PLANNED</span>
-          </div>
-          <p>{item.detail}</p>
+          <small>APPLICATION MODE</small>
+          <h2>Interface preview</h2>
+          <p>Navigation enabled. Operations disabled.</p>
         </article>
-      {/each}
-    </section>
+
+        <article>
+          <small>AI PROVIDERS</small>
+          <h2>Not connected</h2>
+          <p>Shared-context integration planned.</p>
+        </article>
+
+        <article>
+          <small>SECURITY ACCEPTANCE</small>
+          <h2>Pending</h2>
+          <p>Dependency findings remain under review.</p>
+        </article>
+      </section>
+
+      <h2 class="heading">Engineering modules</h2>
+
+      <section class="modules">
+        {#each modules as item}
+          <button
+            type="button"
+            class="module-card"
+            onclick={() => active = item.name}
+          >
+            <div class="module-title">
+              <strong>{item.name}</strong>
+              <span>PREVIEW</span>
+            </div>
+            <p>{item.detail}</p>
+          </button>
+        {/each}
+      </section>
+
+    {:else if selected}
+      <section class="hero">
+        <div class="eyebrow">
+          MODULE {selected.icon} / PREVIEW
+        </div>
+        <h1>{selected.name}</h1>
+        <p>{selected.detail}</p>
+        <div class="badge">PLANNED FUNCTIONALITY</div>
+      </section>
+
+      <article class="notice">
+        <strong>Development preview</strong>
+        <p>
+          This page is available for navigation.
+          Backend functionality has not been enabled.
+          No actions are executed from this interface.
+        </p>
+      </article>
+
+      <h2 class="heading">Planned capabilities</h2>
+
+      <section class="modules">
+        {#each selected.features as feature}
+          <article class="feature-card">
+            <div class="module-title">
+              <strong>{feature}</strong>
+              <span>PLANNED</span>
+            </div>
+          </article>
+        {/each}
+      </section>
+
+      <button
+        type="button"
+        class="back-button"
+        onclick={() => active = 'Overview'}
+      >
+        Back to overview
+      </button>
+    {/if}
 
     <footer>
-      DEV-MAN v0.1.0 · Local foundation · No live operations
+      DEV-MAN v0.1.0 · Local interface · No live operations
     </footer>
   </main>
-</div>
+</div>\n
