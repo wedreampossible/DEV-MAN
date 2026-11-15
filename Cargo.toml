@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/devman-domain",
+    "crates/devman-core",
+    "crates/devman-storage",
+    "crates/devman-worker-host",
+    "apps/desktop/src-tauri"
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93.1"
