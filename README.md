@@ -6,10 +6,11 @@ Universal Development Manager.
 
 Rust + Tauri 2 + Svelte 5 + TypeScript + Vite.
 
-This is the limited, non-operational foundation.
+This is the limited Alpha 1A foundation. The desktop application implements a
+local SQLite-backed project catalog with project creation, listing and
+retrieval. Other module pages are interface previews.
 
-No provider connections, execution workers, device controls,
-database operations or privileged capabilities are implemented.
+No provider connections, execution workers, device controls, or privileged capabilities are implemented.
 
 ## Toolchain
 

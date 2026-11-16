@@ -2,6 +2,8 @@
 
 Date: 2026-11-16. Owner: WILKO. Coordinator: SAM. Executor: Codex.
 
+> Historical record: the original verification below predates the successful checkpoint. The post-checkpoint update supersedes its blocked-commit status without changing the recorded verification results.
+
 ## Result and scope
 
 The documented Alpha 1A suite passes: 35 tests, zero failures, successful frontend check/build and native release build. Owner-reported GUI creation, listing, selection, details and restart persistence are recorded separately below. Ready for SAM's bounded Alpha 1A engineering acceptance decision, subject to the residual limitations below. This report does not grant CP003B, M0, operational activation or full Engineering Council acceptance. No implementation repairs or additional features were made during this phase.
@@ -156,3 +158,31 @@ tests/run_catalog_tests.py
 ```
 
 Checkpoint attempted with `git -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -m "checkpoint(alpha1a): verify projects module and desktop persistence"`; exit 128: Author identity unknown, unable to auto-detect email address. No commit was created. Final HEAD remains 115d50e973c30b46297161591e832993d079d76b. Staging initially failed with exit 128 because .git is read-only in the sandbox; the narrowly scoped staging retry and commit attempt were explicitly approved. No Git identity was invented or configured, and no commit retry was attempted after the identity failure. No remote push. Four already-tracked generated gen/schemas JSON modifications will remain outside the checkpoint; generated outputs, runtime databases, fixture directories, dist, node_modules and executable are excluded. Final checkpoint status: 32 reviewed paths staged, four tracked generated schema JSON files modified but unstaged, no untracked non-ignored files; index/worktree whitespace checks pass. The source checkpoint remains blocked pending the intended Git author/committer name and email. The implementation and owner data are preserved. No application defects or test/build failures were found in this run. Remaining evidence limits are owner-supplied rather than independently automated GUI confirmation, predicate-level rather than live adversarial IPC tests, the unrerun historical matrix noted above, and the accepted residual risks. Recommended next step: SAM/WILKO supply the intended Git identity, finish the staged local checkpoint, then review this bounded Alpha 1A evidence and authorize Alpha 1B scope separately; do not activate future modules during checkpointing.
+
+## Post-checkpoint update (2026-11-16)
+
+The earlier author-identity failure was resolved. Local Git shows `alpha1a-projects` at commit `aba9b230af51dd367ec9456041a41879f42653d1`, with parent `115d50e973c30b46297161591e832993d079d76b` and 32 committed files. This separate documentation worktree started from the same commit; no new commit was created during reconciliation.
+
+On 2026-11-16, the coordinator independently inspected the original `alpha1a-projects` worktree read-only during reconciliation. `git status --short --branch` showed that branch and exactly these four tracked generated schemas modified and unstaged:
+
+- `apps/desktop/src-tauri/gen/schemas/acl-manifests.json`
+- `apps/desktop/src-tauri/gen/schemas/capabilities.json`
+- `apps/desktop/src-tauri/gen/schemas/desktop-schema.json`
+- `apps/desktop/src-tauri/gen/schemas/linux-schema.json`
+
+They were excluded from the checkpoint and are not modified in this documentation worktree. The documentation-reconciliation agent did not inspect or change the original worktree. No remote push was reported for the checkpoint, and none was made during reconciliation. No Git remote is configured in this worktree; that alone does not establish complete push history.
+
+Before the isolated documentation edits, all 31 manifest entries available in this worktree matched `docs/alpha1a/SHA256SUMS`. The four recorded build artifacts (the release executable and dist HTML, JS and CSS) were absent and were not rehashed here. The coordinator independently ran `sha256sum --check --strict --quiet docs/alpha1a/SHA256SUMS` in the original worktree both before and after the initial isolated documentation edits; both checks succeeded for all 35 entries, including the four build artifacts. Those checks apply to the original worktree's copies, not the edited documents here. The manifest itself has SHA-256 `223d443ae2914a09b428c4126c4bab60c00041fa9c5b99d27af31cef4b3baa5d`. Verified evidence and checkpoint-document hashes:
+
+| File | SHA-256 |
+| --- | --- |
+| `docs/alpha1a/frontend-build.txt` | `65c204d72797c2f62fe266bc84c2110c0b43a97bf27b9a2d286f94a2d425e0df` |
+| `docs/alpha1a/frontend-check.txt` | `1efaeb67d4c029c52715e78f2c644fc8a0bef532895523c8a5ebf42d42215c5e` |
+| `docs/alpha1a/native-build.txt` | `cd82da8c914a0c636a6c7bbe816df7525c6fea6055fd289042e8d65f2650679d` |
+| `docs/alpha1a/rust-tests.txt` | `0846e2e9922af60296594c89be3bb2ed79f39215c2f8877439e5d4c1ba876cbc` |
+| `PROJECT-STATE.md` at the checkpoint | `99c23fbe24959596e48e3b962b1c2d8032ec3b23dc2e05a438890334f7bffc09` |
+| `docs/ALPHA1A-VERIFICATION.md` at the checkpoint | `3fbce0d983405a2f34acb8ebeba4a45a516c48e762cbd4622c7937a150953aa5` |
+
+The two document hashes describe the committed checkpoint versions, not the edited working-tree documents. The historical manifest was not changed.
+
+The existing limitations remain: raw IPC JSON can allocate before command validation; the deepmerge 4.3.1 advisory is not cleared and its residual risk was accepted only for the bounded local build; IPC checks were predicate-level rather than live adversarial tests; and the historical unsafe-path matrix was not rerun. GUI confirmation remains owner-supplied rather than independently verified. This update changes no security policy.

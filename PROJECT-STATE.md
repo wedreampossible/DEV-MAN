@@ -14,7 +14,7 @@ Authorization and ADV-3: WILKO/SAM authorized bounded local Alpha 1A checks/buil
 
 Verification after the caller fix: 35 tests passed (8 domain/core, 14 storage integration, 8 transaction/crash/concurrency/schema fixtures, 5 desktop adapter tests). Coverage includes actual parsed production root, canonical paths, sibling/other-window rejection, remote/lookalike origins, unexpected ports/credentials/documents, validation and isolated create/list/get/reopen. Child-entry fixtures run through their parents. The previously approved regression runner ran outside sandbox ownership remapping; accepted path checks were not relaxed. Frontend check passed with 0 errors/0 warnings; Vite production build passed (111 modules); cargo release build passed with --locked --offline (15.26s). git diff --check passed. Package manifest and both lockfiles match prior-session hashes.
 
-Corrected executable: /home/box55/DEV-MAN/10_build/devman/target/release/devman-desktop. WILKO has confirmed successful Kubuntu launch, creation of ONEPLUS and DEV-MAN STUDIOS, catalog/details display and persistence after complete close/reopen. This is owner-supplied manual evidence, not independent Codex GUI verification. Owner records and the existing test database were not accessed or modified. Verification/checkpoint phase reran 35 tests, frontend check/build and the four-job locked offline release build successfully. See docs/ALPHA1A-VERIFICATION.md and docs/alpha1a/SHA256SUMS for results and artifact/evidence hashes. Generated gen/schemas JSON modifications are intentionally excluded from the source checkpoint and preserved in the working tree.
+Corrected executable: /home/box55/DEV-MAN/10_build/devman/target/release/devman-desktop. WILKO has confirmed successful Kubuntu launch, creation of ONEPLUS and DEV-MAN STUDIOS, catalog/details display and persistence after complete close/reopen. This is owner-supplied manual evidence, not independent Codex GUI verification. Owner records and the existing test database were not accessed or modified. Verification/checkpoint phase reran 35 tests, frontend check/build and the four-job locked offline release build successfully. See docs/ALPHA1A-VERIFICATION.md and docs/alpha1a/SHA256SUMS for results and checkpoint-era artifact/evidence hashes. The manifest's entries for PROJECT-STATE.md and the verification report describe the committed versions, not these edited working-tree copies. Generated gen/schemas JSON modifications were excluded from the checkpoint and observed unstaged in the original worktree, not in this separate documentation worktree.
 
 Commands from apps/desktop:
 - COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm run check
@@ -28,4 +28,16 @@ Create two projects, verify both list entries and details, fully close the proce
 
 Future: Alpha 1B descriptions/editing; project inventory and universal project builder; Gemini and Codex integration; user-selectable AI models. STEP 44C custom supervisor research remains suspended; R3, R4 and G1-FINAL remain unauthorized.
 
-Checkpoint attempt: all 32 reviewed source/evidence paths are staged, but Git commit exited 128 (Author identity unknown). No identity was invented/configured. HEAD remains 115d50e973c30b46297161591e832993d079d76b; no new checkpoint or remote push. Four tracked generated schemas remain modified and unstaged. Await intended Git name/email before completing the local checkpoint.
+## Approved future product requirements
+
+These are approved product directions, not implemented features or authorization to begin Alpha 1B:
+
+- Public Knowledge Commons website and community engineering contributions.
+- Firmware and source-code libraries, a hardware and component database, and shared engineering project templates.
+- Contribution verification and revision history.
+- GitHub integration, self-hosted synchronization servers, and live synchronization.
+- Separation of private and public knowledge, with offline-first desktop operation.
+
+## Checkpoint status
+
+The initial checkpoint attempt exited 128 with `Author identity unknown`; no identity was invented or configured during that failed attempt. This was resolved: local checkpoint commit `aba9b230af51dd367ec9456041a41879f42653d1` on `alpha1a-projects` has parent `115d50e973c30b46297161591e832993d079d76b` and contains 32 files. The coordinator observed four generated schema JSON files still modified and unstaged in the original `alpha1a-projects` worktree after the commit; those changes are absent from this separate documentation worktree. No remote push was reported.
