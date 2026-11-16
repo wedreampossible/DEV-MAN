@@ -2,11 +2,11 @@
 
 ## Engineering leadership
 
-- GitHub Copilot is the primary implementation engineer. SAM coordinates
-  requirements, prompts, and engineering reviews within WILKO's authorized
-  scope.
+- GitHub Copilot Pro is the sole designated coding and implementation agent.
+  SAM coordinates requirements, prompts, and engineering reviews within
+  WILKO's authorized scope.
 - Gemini advises on architecture; LUMO provides security reviews; WILKO AI
-  reviews integration; Codex provides secondary implementation assistance.
+  reviews integration.
 - Only WILKO authorizes major project decisions, merges, and releases. These
   instructions do not grant authorization for otherwise unapproved work.
 
