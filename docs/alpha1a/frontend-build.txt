@@ -1,0 +1,21 @@
+Command: COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm run build
+Working directory: /home/box55/DEV-MAN/10_build/devman/apps/desktop
+Exit code: 0
+
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
+
+> devman-desktop@0.1.0 build /home/box55/DEV-MAN/10_build/devman/apps/desktop
+> vite build
+
+vite v8.3.8 building client environment for production...
+transforming...
+✓ 111 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                  0.38 kB │ gzip:  0.26 kB
+dist/assets/index-fhg6M5ut.css   4.29 kB │ gzip:  1.43 kB
+dist/assets/index-UmX1dyKv.js   47.83 kB │ gzip: 18.76 kB
+
+✓ built in 164ms

@@ -9,6 +9,11 @@ tauri-build = "=2.7.4"
 
 [dependencies]
 tauri = "=2.12.5"
+serde = { version = "=1.0.229", features = ["derive"] }
+getrandom = "=0.3.4"
+devman-core = { path = "../../../crates/devman-core" }
+devman-domain = { path = "../../../crates/devman-domain" }
+devman-storage = { path = "../../../crates/devman-storage" }
 
 [features]
 default = ["custom-protocol"]

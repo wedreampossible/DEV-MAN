@@ -1,3 +1,5 @@
+mod projects;
+
 use tauri::{
     WebviewUrl,
     WebviewWindowBuilder,
@@ -6,19 +8,23 @@ use tauri::{
 
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            projects::create_project,
+            projects::list_projects,
+            projects::get_project
+        ])
         .setup(|app| {
+            use tauri::Manager;
+            app.manage(projects::ProjectState::open());
             WebviewWindowBuilder::new(
                 app,
-                "main",
+                projects::MAIN_LABEL,
                 WebviewUrl::App("index.html".into()),
             )
             .title("DEV-MAN v0.1.0")
             .inner_size(1350.0, 900.0)
             .min_inner_size(800.0, 600.0)
-            .on_navigation(|url| {
-                url.scheme() == "tauri"
-                    && url.host_str() == Some("localhost")
-            })
+            .on_navigation(projects::is_main_document)
             .on_new_window(|_, _| NewWindowResponse::Deny)
             .build()?;
 

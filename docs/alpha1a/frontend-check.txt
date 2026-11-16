@@ -1,0 +1,15 @@
+Command: COREPACK_ENABLE_NETWORK=0 npm_config_offline=true pnpm run check
+Working directory: /home/box55/DEV-MAN/10_build/devman/apps/desktop
+Exit code: 0
+
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
+Failed to create stream fd: Operation not permitted
+
+> devman-desktop@0.1.0 check /home/box55/DEV-MAN/10_build/devman/apps/desktop
+> svelte-check --tsconfig ./tsconfig.json
+
+Loading svelte-check in workspace: /home/box55/DEV-MAN/10_build/devman/apps/desktop
+Getting Svelte diagnostics...
+
+svelte-check found 0 errors and 0 warnings

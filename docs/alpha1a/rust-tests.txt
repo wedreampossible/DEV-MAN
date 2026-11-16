@@ -1,0 +1,150 @@
+Command: python3 tests/run_catalog_tests.py
+Working directory: /home/box55/DEV-MAN/10_build/devman
+Exit code: 0
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s
+     Running unittests src/lib.rs (target/debug/deps/devman_core-18d95da06248589a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/catalog_service.rs (target/debug/deps/catalog_service-608b9580240bf57d)
+
+running 5 tests
+test core_conflict_propagates_without_retry ... ok
+test core_pagination_rejects_bad_repository_results ... ok
+test core_uncertainty_latches_writes_without_retry ... ok
+test core_rejects_mismatched_repository_identity ... ok
+test core_create_validates_before_repository ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/deps/devman_domain-129898a5977d6215)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/project_validation.rs (target/debug/deps/project_validation-8f7bc4005600c735)
+
+running 3 tests
+test c1_t05_id_exact_lower_hex_and_nonzero ... ok
+test c1_t05_status_timestamp_and_page_bounds ... ok
+test c1_t05_name_trim_then_validate_exact_utf8 ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests devman_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests devman_domain
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running tests/sqlite_catalog.rs (target/debug/deps/sqlite_catalog-db367c368b0ee33a)
+
+running 15 tests
+test storage_fixture_child ... ignored, child entry; only launched by parent fixture tests
+test c1_t11_empty_existing_database_not_initialized ... ok
+test c1_t11_corrupt_existing_bytes_preserved ... ok
+test c1_t13_t16_symlink_app_and_permissive_app ... ok
+test c1_t13_symlink_hardlink_and_nonregular_db ... ok
+test c1_t05_invalid_input_no_rows ... ok
+test c1_t06_sql_shaped_name_inert ... ok
+test c1_t15_strict_noncoercible_value_and_runtime_version ... ok
+test c1_t07_idempotent_and_conflict_after_restart ... ok
+test c1_t02_t03_create_then_separate_process_restart ... ok
+test c1_t01_t16_fresh_schema_and_modes ... ok
+test c1_t04_read_order_and_stability ... ok
+test c1_t10_separate_process_lock_busy ... ok
+test c1_t11_tampered_digest_get_list_fail_closed ... ok
+test c1_t11_wrong_version_and_schema_preserved ... ok
+
+test result: ok. 14 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.11s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test transaction_fixtures::c1_t08_real_mid_transaction_constraint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.03s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test transaction_fixtures::c1_t09a_real_deferred_fk_commit_failure ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.02s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test transaction_fixtures::c1_t15_effective_production_configuration ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.02s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test crash_fixtures::c1_t09b_kill_before_commit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.02s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test crash_fixtures::c1_t09c_kill_after_commit ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.03s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test crash_fixtures::c1_t09d_lost_commit_observation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.02s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test remaining_fixtures::c1_t10_concurrent_callers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.04s
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (target/debug/deps/devman_storage-ecfb5cbc913ecffd)
+
+running 1 test
+test remaining_fixtures::c1_t11_failed_fresh_schema_transaction ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.01s
+
+   Compiling devman-desktop v0.1.0 (/home/box55/DEV-MAN/10_build/devman/apps/desktop/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.63s
+     Running unittests src/main.rs (target/debug/deps/devman_desktop-993e61b6b7acd830)
+
+running 6 tests
+test projects::tests::desktop_catalog_child ... ignored, launched only by isolated round-trip parent
+test projects::tests::production_linux_index_uses_empty_root_path ... ok
+test projects::tests::only_local_main_webview ... ok
+test projects::tests::invalid_requests_rejected_before_storage ... ok
+test projects::tests::remote_origins_and_other_documents_are_rejected ... ok
+test projects::tests::desktop_catalog_round_trip ... ok
+
+test result: ok. 5 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+Isolated test data retained at /home/box55/DEV-MAN/10_build/devman/target/alpha1a-tests-ehutzxdp

@@ -5,3 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+devman-domain = { path = "../devman-domain" }
+devman-core = { path = "../devman-core" }
+rusqlite = { version = "=0.42.0", default-features = false, features = ["bundled"] }
+sha2 = { version = "=0.10.9", default-features = false }

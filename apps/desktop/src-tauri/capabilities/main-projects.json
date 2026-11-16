@@ -1,0 +1,7 @@
+{
+  "identifier": "main-projects",
+  "description": "Project catalog access for the local main webview only",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": ["allow-create-project", "allow-list-projects", "allow-get-project"]
+}

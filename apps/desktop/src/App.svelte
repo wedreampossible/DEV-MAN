@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Projects from './Projects.svelte';
   const modules = [
     {
       name: 'Projects',
@@ -108,7 +109,7 @@
     }
   ];
 
-  let active = $state('Overview');
+  let active = $state('Projects');
 
   let selected = $derived(
     modules.find(item => item.name === active)
@@ -149,7 +150,7 @@
 
     <div class="sidebar-footer">
       <span class="indicator"></span>
-      Interface preview
+      Alpha 1A · Local catalog
     </div>
   </aside>
 
@@ -159,7 +160,9 @@
       <span class="version">v0.1.0</span>
     </header>
 
-    {#if active === 'Overview'}
+    {#if active === 'Projects'}
+      <Projects />
+    {:else if active === 'Overview'}
       <section class="hero">
         <div class="eyebrow">UNIVERSAL DEVELOPMENT MANAGER</div>
         <h1>Your engineering headquarters.</h1>
@@ -167,14 +170,14 @@
           One local workspace for software, hardware, projects,
           development tools and AI collaboration.
         </p>
-        <div class="badge">FOUNDATION BUILD - NON-OPERATIONAL</div>
+        <div class="badge">ALPHA 1A - PROJECT CATALOG</div>
       </section>
 
       <section class="summary">
         <article>
           <small>APPLICATION MODE</small>
-          <h2>Interface preview</h2>
-          <p>Navigation enabled. Operations disabled.</p>
+          <h2>Local project catalog</h2>
+          <p>Create and browse persistent projects.</p>
         </article>
 
         <article>
@@ -250,7 +253,7 @@
     {/if}
 
     <footer>
-      DEV-MAN v0.1.0 · Local interface · No live operations
+      DEV-MAN v0.1.0 · Local project catalog
     </footer>
   </main>
 </div>\n
