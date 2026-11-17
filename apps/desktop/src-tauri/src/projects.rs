@@ -184,6 +184,7 @@ mod tests {
         let worktree_dir = base_dir.join(format!("devman-desktop-test-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
         use std::os::unix::fs::DirBuilderExt;
         let _ = std::fs::DirBuilder::new().mode(0o700).create(&worktree_dir);
+        let worktree_dir = worktree_dir.canonicalize().expect("desktop fixture directory must exist");
 
         let root = if is_path_ancestry_safe(&worktree_dir) {
             println!("Using worktree_dir: {:?}", worktree_dir);
