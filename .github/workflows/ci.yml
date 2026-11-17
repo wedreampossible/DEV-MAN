@@ -14,8 +14,7 @@ concurrency:
 jobs:
   checks:
     if: >-
-      ${{ github.event.pull_request.head.repo.full_name == 'wedreampossible/DEV-MAN' &&
-          github.event.pull_request.head.ref == 'copilot/ci-step20c' }}
+      ${{ github.event.pull_request.head.repo.full_name == 'wedreampossible/DEV-MAN' }}
     name: Frontend and catalog
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -28,16 +27,6 @@ jobs:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       COREPACK_ENABLE_AUTO_PIN: "0"
     steps:
-      - name: Verify exact trial branch
-        env:
-          TRIAL_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-        run: |
-          set -euo pipefail
-          if [[ "$TRIAL_HEAD_REF" != "copilot/ci-step20c" ]]; then
-            echo "Unexpected pull request head branch" >&2
-            exit 1
-          fi
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
