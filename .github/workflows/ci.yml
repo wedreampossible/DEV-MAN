@@ -1,0 +1,192 @@
+name: CI
+
+"on":
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    if: >-
+      ${{ github.event.pull_request.head.repo.full_name == 'wedreampossible/DEV-MAN' }}
+    name: Frontend and catalog
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTUP_TOOLCHAIN: "1.93.1"
+      CARGO_TERM_COLOR: never
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      COREPACK_ENABLE_AUTO_PIN: "0"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Record lockfile checksums
+        id: lockfiles
+        run: |
+          set -euo pipefail
+          sha256sum Cargo.lock apps/desktop/pnpm-lock.yaml > "$RUNNER_TEMP/devman-lockfiles.sha256"
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22.22.1"
+          check-latest: false
+          package-manager-cache: false
+
+      - name: Provision Linux libraries and Rust
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential pkg-config libwebkit2gtk-4.1-dev libdbus-1-dev \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+          command -v rustup >/dev/null || { echo "rustup is unavailable" >&2; exit 1; }
+          rustup toolchain install 1.93.1 --profile minimal --no-self-update
+          rust_version="$(rustc --version)"
+          cargo_version="$(cargo --version)"
+          node_version="$(node --version)"
+          printf '%s\n' "$rust_version" "$cargo_version" "$node_version"
+          [[ "$rust_version" == "rustc 1.93.1 "* ]]
+          [[ "$cargo_version" == "cargo 1.93.1 "* ]]
+          [[ "$node_version" == "v22.22.1" ]]
+          rustc -vV | grep -Fx 'host: x86_64-unknown-linux-gnu'
+
+      - name: Fetch locked Cargo dependencies
+        run: |
+          set -euo pipefail
+          cargo fetch --locked --target x86_64-unknown-linux-gnu
+
+      - name: Fetch locked pnpm dependencies
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          node --input-type=commonjs - <<'NODE'
+          const fs = require("node:fs");
+          const manifest = JSON.parse(fs.readFileSync("package.json", "utf8"));
+          if (manifest.packageManager !== "pnpm@10.33.4" || manifest.engines?.node !== "22.22.1") {
+            throw new Error("Unexpected Node or pnpm manifest version");
+          }
+          NODE
+          command -v corepack >/dev/null || { echo "Corepack is unavailable" >&2; exit 1; }
+          corepack_version="$(corepack --version)"
+          printf 'corepack %s\n' "$corepack_version"
+          [[ "$corepack_version" == "0.34.6" ]]
+          pnpm_version="$(corepack pnpm --version)"
+          printf 'pnpm %s\n' "$pnpm_version"
+          [[ "$pnpm_version" == "10.33.4" ]]
+          corepack pnpm fetch --frozen-lockfile --ignore-scripts --ignore-pnpmfile \
+            --store-dir "$RUNNER_TEMP/pnpm-store"
+
+      - name: Disable package-manager network access
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'CARGO_NET_OFFLINE=true' 'COREPACK_ENABLE_NETWORK=0' \
+            'npm_config_offline=true' >> "$GITHUB_ENV"
+
+      - name: Install and build frontend offline
+        working-directory: apps/desktop
+        run: |
+          set -euo pipefail
+          corepack pnpm install --offline --frozen-lockfile --ignore-scripts \
+            --ignore-pnpmfile --verify-store-integrity --store-dir "$RUNNER_TEMP/pnpm-store"
+          corepack pnpm run check
+          corepack pnpm run build
+
+      - name: Verify filesystem safety and isolate test data
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          import stat
+          import tempfile
+          from pathlib import Path
+
+          os.umask(0o077)
+          rows = [line.split()[1:] for line in Path('/proc/self/status').read_text().splitlines()
+                  if line.startswith('Uid:')]
+          if len(rows) != 1 or len(rows[0]) != 4:
+              raise SystemExit('Cannot verify process UIDs')
+          real, effective, _, filesystem = map(int, rows[0])
+          if effective == 0 or real != effective or filesystem != effective or \
+                  os.getuid() != real or os.geteuid() != effective:
+              raise SystemExit('Unsafe process UIDs')
+
+          raw = os.environ['GITHUB_WORKSPACE']
+          workspace = Path(raw)
+          if not workspace.is_absolute() or os.path.normpath(raw) != raw or \
+                  workspace != Path.cwd() or '\n' in raw or '\r' in raw:
+              raise SystemExit('Unsafe workspace path')
+
+          def check_directory(path):
+              info = path.lstat()
+              if not stat.S_ISDIR(info.st_mode) or info.st_uid not in (0, effective) or \
+                      info.st_mode & 0o022:
+                  raise SystemExit(f'Unsafe test directory: {path}')
+
+          for path in (*reversed(workspace.parents), workspace):
+              check_directory(path)
+          target = workspace / 'target'
+          target.mkdir(mode=0o700, exist_ok=True)
+          check_directory(target)
+          test_root = Path(tempfile.mkdtemp(prefix='ci-xdg-', dir=target))
+          check_directory(test_root)
+          info = test_root.lstat()
+          if info.st_uid != effective or stat.S_IMODE(info.st_mode) != 0o700:
+              raise SystemExit('Test XDG directory is not private')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
+              env.write(f'XDG_DATA_HOME={test_root}\n')
+          PY
+
+      - name: Run isolated catalog tests
+        run: |
+          set -euo pipefail
+          umask 077
+          TEST_LOG="$(mktemp "$GITHUB_WORKSPACE/target/catalog-tests-XXXXXXXX.log")"
+          python3 tests/run_catalog_tests.py 2>&1 | tee "$TEST_LOG"
+          python3 - "$TEST_LOG" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          expected = (
+              'transaction_fixtures::c1_t08_real_mid_transaction_constraint',
+              'transaction_fixtures::c1_t09a_real_deferred_fk_commit_failure',
+              'transaction_fixtures::c1_t15_effective_production_configuration',
+              'crash_fixtures::c1_t09b_kill_before_commit',
+              'crash_fixtures::c1_t09c_kill_after_commit',
+              'crash_fixtures::c1_t09d_lost_commit_observation',
+              'remaining_fixtures::c1_t10_concurrent_callers',
+              'remaining_fixtures::c1_t11_failed_fresh_schema_transaction',
+          )
+          text = Path(sys.argv[1]).read_text(encoding='utf-8', errors='replace')
+          passed = re.findall(r'^test ([^\r\n]+) \.\.\. ok\r?$', text, re.MULTILINE)
+          summaries = re.findall(r'^test result: ok\. (\d+) passed; (\d+) failed;', text, re.MULTILINE)
+          if not summaries or any(int(failed) != 0 for _, failed in summaries):
+              raise SystemExit('Missing or failing test summaries')
+          count = sum(int(n) for n, _ in summaries)
+          if count < 35 or len(passed) != count:
+              raise SystemExit(f'Expected at least 35 parent tests; found {len(passed)} lines and {count} in summaries')
+          for fixture in expected:
+              if passed.count(fixture) != 1:
+                  raise SystemExit(f'Expected one passing occurrence of {fixture}')
+          print(f'Verified {count} passing parent tests and eight exact fixtures')
+          PY
+
+      - name: Verify lockfiles unchanged
+        if: ${{ !cancelled() && steps.lockfiles.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict "$RUNNER_TEMP/devman-lockfiles.sha256"
+          git diff --exit-code HEAD -- Cargo.lock apps/desktop/pnpm-lock.yaml
