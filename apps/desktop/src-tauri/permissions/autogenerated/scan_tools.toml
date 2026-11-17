@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-scan-tools"
+description = "Enables the scan_tools command without any pre-configured scope."
+commands.allow = ["scan_tools"]
+
+[[permission]]
+identifier = "deny-scan-tools"
+description = "Denies the scan_tools command without any pre-configured scope."
+commands.deny = ["scan_tools"]

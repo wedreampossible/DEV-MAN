@@ -10,7 +10,11 @@ pub struct ProjectState(Mutex<std::result::Result<Catalog<SqliteProjectRepositor
 impl ProjectState {
     pub fn open() -> Self {
         // Initialize once. An unsafe/incompatible database is never replaced or retried.
-        Self(Mutex::new(SqliteProjectRepository::open().map(Catalog::new)))
+        let res = SqliteProjectRepository::open().map(Catalog::new);
+        if let Err(ref e) = res {
+            eprintln!("SqliteProjectRepository::open failed: {:?}, XDG_DATA_HOME={:?}", e, std::env::var("XDG_DATA_HOME"));
+        }
+        Self(Mutex::new(res))
     }
     fn with<T>(&self, f: impl FnOnce(&mut Catalog<SqliteProjectRepository>) -> Result<T>) -> Result<T> {
         let mut guard = self.0.lock().map_err(|_| ProjectError::new("unavailable", "Catalog lock failed; restart the application"))?;
@@ -65,7 +69,7 @@ pub(crate) fn is_main_document(url: &tauri::Url) -> bool {
         && url.password().is_none()
         && matches!(url.path(), "" | "/" | "/index.html")
 }
-fn caller_allowed(window: &str, webview: &str, url: &tauri::Url) -> bool {
+pub(crate) fn caller_allowed(window: &str, webview: &str, url: &tauri::Url) -> bool {
     window == MAIN_LABEL && webview == MAIN_LABEL && is_main_document(url)
 }
 fn authorize(webview: &tauri::Webview) -> Result<()> {
@@ -157,15 +161,49 @@ mod tests {
         }
         assert_eq!(get(&state, GetRequest { id: "invalid".into() }).unwrap_err().code, "validation");
     }
+    fn is_path_ancestry_safe(path: &std::path::Path) -> bool {
+        use std::os::unix::fs::MetadataExt;
+        let Ok(canonical) = path.canonicalize() else { return false; };
+        let mut curr = canonical.as_path();
+        loop {
+            let Ok(meta) = curr.metadata() else { return false; };
+            if meta.mode() & 0o022 != 0 {
+                return false;
+            }
+            let Some(parent) = curr.parent() else { break; };
+            curr = parent;
+        }
+        true
+    }
+
     #[test]
     fn desktop_catalog_round_trip() {
+        use std::os::unix::fs::PermissionsExt;
         // Spawn a fresh test process to isolate environment and catalog ownership.
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target").canonicalize().unwrap().join(format!("devman-desktop-test-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+        let base_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target");
+        let worktree_dir = base_dir.join(format!("devman-desktop-test-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
         use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        let _ = std::fs::DirBuilder::new().mode(0o700).create(&worktree_dir);
+
+        let root = if is_path_ancestry_safe(&worktree_dir) {
+            println!("Using worktree_dir: {:?}", worktree_dir);
+            worktree_dir
+        } else {
+            let home_target = std::env::var_os("HOME").map(std::path::PathBuf::from).unwrap_or_else(std::env::temp_dir).join("DEV-MAN/target");
+            let _ = std::fs::DirBuilder::new().mode(0o700).create(&home_target);
+            let _ = std::fs::set_permissions(&home_target, std::fs::Permissions::from_mode(0o700));
+            let home_test_dir = home_target.join(format!("devman-desktop-test-{}-{}", std::process::id(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()));
+            let _ = std::fs::DirBuilder::new().mode(0o700).create(&home_test_dir);
+            let _ = std::fs::set_permissions(&home_test_dir, std::fs::Permissions::from_mode(0o700));
+            println!("Using home_test_dir: {:?}", home_test_dir);
+            home_test_dir
+        };
+
         let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "projects::tests::desktop_catalog_child", "--ignored"])
+            .args(["--exact", "projects::tests::desktop_catalog_child", "--ignored", "--nocapture"])
             .env("XDG_DATA_HOME", &root).env("DMN_DESKTOP_FIXTURE", "1").output().unwrap();
+        eprintln!("STDOUT: {}", String::from_utf8_lossy(&output.stdout));
+        eprintln!("STDERR: {}", String::from_utf8_lossy(&output.stderr));
         assert!(output.status.success(), "{} {}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
         // Leave isolated evidence in target; never remove user catalog files.
     }
@@ -173,7 +211,11 @@ mod tests {
     #[ignore = "launched only by isolated round-trip parent"]
     fn desktop_catalog_child() {
         assert_eq!(std::env::var("DMN_DESKTOP_FIXTURE").as_deref(), Ok("1"));
+        eprintln!("XDG_DATA_HOME in child: {:?}", std::env::var("XDG_DATA_HOME"));
         let state = ProjectState::open();
+        if let Err(ref e) = *state.0.lock().unwrap() {
+            eprintln!("ProjectState::open error in child: {:?}", e);
+        }
         let a = create(&state, CreateRequest { name: "  Alpha  ".into() }).unwrap();
         let b = create(&state, CreateRequest { name: "Beta".into() }).unwrap();
         assert_ne!(a.id, b.id);

@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
-//! Typed CP003A catalog service. No SQLite, IPC or execution authority.
+//! Typed catalog and development-tool helpers. No SQLite, IPC or execution authority.
+pub mod devtools;
+pub mod tool_versions;
+
 use devman_domain::{CreatedUtcUs, PageLimit, ProjectId, ProjectName, ProjectStatus, ValidationError};
 use std::{error::Error, fmt};
 

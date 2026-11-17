@@ -1,3 +1,4 @@
+mod devtools;
 mod projects;
 
 use tauri::{
@@ -11,7 +12,10 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             projects::create_project,
             projects::list_projects,
-            projects::get_project
+            projects::get_project,
+            devtools::get_system_info,
+            devtools::scan_tools,
+            devtools::preview_install_plan
         ])
         .setup(|app| {
             use tauri::Manager;

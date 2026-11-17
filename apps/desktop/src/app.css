@@ -340,3 +340,11 @@ button:disabled { opacity: 0.5; cursor: default; }
 .project-selected { border-color: #65e7cf; }
 dt { color: #9ba9bc; margin-top: 12px; }
 dd { margin: 4px 0 0; }
+.tool-card { display: flex; flex-direction: column; gap: 4px; }
+.tool-card p { margin: 4px 0; }
+.tool-missing { opacity: 0.85; }
+.tool-select { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.tool-select .module-title { flex: 1; }
+.tool-ok { color: #65e7cf; }
+.tool-warn { color: #ffd479; }
+.feature-card ul, main ul { color: #c4cedc; line-height: 1.6; }
