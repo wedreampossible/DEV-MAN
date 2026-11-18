@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { itemAdminRequirement, planAdminRequirement } from './planRequirements';
   type Command = 'get_system_info' | 'scan_tools' | 'preview_install_plan';
   type System = { id: string; version_id: string; pretty_name: string; architecture: string; debian_family: boolean; supported_target: boolean };
   type Tool = {
@@ -57,6 +58,7 @@
     finally { if (current === scanGeneration) loading = false; }
   }
   async function preview() {
+    if (planning || loading) return;
     const current = ++planGeneration;
     planning = true;
     planError = '';
@@ -64,10 +66,10 @@
       const result = await invoke<Plan>('preview_install_plan', { request: { components: [...components], profiles: [...profiles] } });
       if (current === planGeneration) plan = result;
     } catch (e) { if (current === planGeneration) { plan = null; planError = message(e); } }
-    finally { if (current === planGeneration) planning = false; }
+    finally { planning = false; }
   }
   // Any selection change invalidates an existing or in-flight preview.
-  function selectionChanged() { planGeneration++; planning = false; plan = null; planError = ''; }
+  function selectionChanged() { planGeneration++; plan = null; planError = ''; }
   onMount(() => { void load(); });
 </script>
 
@@ -98,6 +100,7 @@
 
     <h2 class="heading">Installed tools</h2>
     <p>Tick the tools or profiles you want to plan for. Ticking an installed tool is allowed; the preview will show it as already installed.</p>
+    <p>Only trusted locations are checked. A tool not detected may be absent or installed in a location excluded for safety.</p>
     <section class="modules" aria-label="Development tools">
       {#each scan.tools as tool (tool.key)}
         <article class="feature-card tool-card" class:tool-missing={!tool.installed}>
@@ -105,7 +108,7 @@
             <input type="checkbox" bind:group={components} value={tool.key} onchange={selectionChanged} />
             <span class="module-title">
               <strong>{tool.name}</strong>
-              <span class:tool-ok={tool.installed}>{tool.installed ? 'INSTALLED' : 'MISSING'}</span>
+              <span class:tool-ok={tool.installed}>{tool.installed ? 'INSTALLED' : 'NOT DETECTED'}</span>
             </span>
           </label>
           <p>{tool.description}</p>
@@ -115,7 +118,7 @@
               {#if tool.matches_pin === false}<span class="tool-warn"> · DEV-MAN pins {tool.pinned_version}</span>{/if}
               {#if tool.matches_pin === true}<span> · matches DEV-MAN pin</span>{/if}
             {:else}
-              Not detected.
+              Not found in trusted locations.
             {/if}
           </p>
           {#if tool.path}<p class="project-id">{tool.path}</p>{/if}
@@ -157,12 +160,12 @@
       {#if plan}
         <article>
           <dl>
-            <dt>Administrator authorization</dt><dd>{plan.requires_admin ? 'Would be required' : 'Not required by this selection'}</dd>
+            <dt>Administrator authorization</dt><dd>{planAdminRequirement(plan.requires_admin, plan.items)}</dd>
             <dt>Internet</dt><dd>{plan.requires_internet ? 'Would be required' : 'Not required by this selection'}</dd>
             <dt>Offline availability</dt><dd>Not verified</dd>
           </dl>
         </article>
-        {#each [['candidate', 'Would need installing'], ['already_installed', 'Already installed']] as [state, title]}
+        {#each [['candidate', 'Not detected (installation candidates)'], ['already_installed', 'Already installed']] as [state, title]}
           {@const rows = plan.items.filter(item => item.state === state)}
           {#if rows.length}
             <h2 class="heading">{title}</h2>
@@ -174,8 +177,8 @@
                   {#if item.state === 'candidate'}
                     <p><small>
                       {item.install_method} → {item.packages.join(', ')}
-                      · {item.requires_admin ? 'admin required' : 'admin not required'}
-                      · internet required · offline availability not verified
+                      · {itemAdminRequirement(item)}
+                      · {item.requires_internet ? 'internet required' : 'no internet required'} · offline availability not verified
                     </small></p>
                   {/if}
                 </article>

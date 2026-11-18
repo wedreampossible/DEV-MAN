@@ -85,8 +85,8 @@
   <form onsubmit={create} class="project-form">
     <label for="project-name">Project name <small>(up to 128 UTF-8 bytes)</small></label>
     <div class="project-actions">
-      <input id="project-name" bind:value={name} maxlength="128" required placeholder="My next project" disabled={creating} />
-      <button type="submit" disabled={creating || loading || nameBytes === 0 || nameBytes > 128}>
+      <input id="project-name" bind:value={name} maxlength="128" required placeholder="My next project" disabled={creating || !!error} />
+      <button type="submit" disabled={creating || loading || !!error || nameBytes === 0 || nameBytes > 128}>
         {creating ? 'Creating…' : 'Create Project'}
       </button>
     </div>

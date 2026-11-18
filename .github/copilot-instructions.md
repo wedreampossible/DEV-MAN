@@ -6,7 +6,8 @@
   SAM coordinates requirements, prompts, and engineering reviews within
   WILKO's authorized scope.
 - Gemini advises on architecture; LUMO provides security reviews; WILKO AI
-  reviews integration.
+  reviews integration when their expertise is needed, not automatically for
+  every routine change.
 - Only WILKO authorizes major project decisions, merges, and releases. These
   instructions do not grant authorization for otherwise unapproved work.
 
@@ -14,6 +15,8 @@
 
 - Work in isolated worktrees on feature branches; preserve `main` and the
   owner's primary checkout.
+- Deliver usable, testable milestones. Complete ordinary non-destructive edits
+  already within the approved scope without repeated approval requests.
 - Never push directly to main, even when GitHub permits it. All changes to main
   must arrive through reviewed pull requests and require WILKO's approval. The
   current private repository does not have enforced branch protection; these
@@ -28,21 +31,28 @@
 - Reuse pinned local dependencies: no downloads or upgrades. Any necessary
   local installation must be frozen, offline, and disable lifecycle scripts.
   Rust checks and builds use `--locked --offline`.
+- Launch with `bash scripts/devman.sh`; use `bash scripts/devman.sh run` for
+  an existing build. Run `python3 tests/run_catalog_tests.py` for isolated
+  catalog and desktop tests; `--json` emits a machine-readable summary.
 - STEP 44C remains suspended; do not resume it or add bespoke tracing or
   cgroup infrastructure.
 
 ## Application security and data
 
-- Preserve the existing Tauri restrictions: only create/list/get are granted to
-  the local main webview, with origin and navigation checks, a restrictive CSP,
-  and new windows denied. Do not add remote origins, window-wide or wildcard
-  grants, shell/filesystem/network plugins, or arbitrary filesystem access.
+- Preserve the existing Tauri restrictions: project access is limited to
+  create/list/get, and existing development-tool detection and plan preview
+  remain read-only and available only to the local main webview. Preserve
+  origin and navigation checks, the restrictive CSP, and denial of new windows.
+  Do not add IPC grants, remote origins, window-wide or wildcard grants,
+  shell/filesystem/network plugins, or arbitrary filesystem access.
 - Do not introduce unrestricted shell execution. Do not introduce privileged
   device controls without authorization. Never expose credentials or
   automatically flash firmware.
 - Use fresh, private test databases in isolated `XDG_DATA_HOME` directories
-  under `target`; never use real user databases for tests. Preserve the owner's
-  project data and keep credentials out of source and memory.
+  under a trusted `target`; the catalog runner may create one under a private
+  `XDG_RUNTIME_DIR` if worktree ancestry is group-writable. Never use real user
+  databases for tests. Preserve project data and keep credentials out of source
+  and memory.
 - Treat third-party firmware and component information as untrusted until
   verified. Do not resolve accepted security risks or change their disposition
   without a separately approved scope.
@@ -79,6 +89,6 @@ project catalog and interface previews do not imply they are complete:
 
 Every implementation assignment should include requirements, affected
 components, proposed changes, tests, security considerations, migration
-considerations, documentation updates, verification results, and remaining
-limitations. Report tests that were not run; never claim tests passed unless
-they were actually executed.
+considerations, documentation updates, verification results, and remaining limitations.
+Keep routine reports concise. Report tests that were not run; never claim
+tests passed unless they were actually executed.
