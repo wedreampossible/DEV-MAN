@@ -1201,7 +1201,16 @@ mod tests {
                 "projects::get_project",
                 "devtools::get_system_info",
                 "devtools::scan_tools",
-                "devtools::preview_install_plan"
+                "devtools::preview_install_plan",
+                "builder::builder_list_templates",
+                "builder::builder_list_inventory",
+                "builder::builder_list_plans",
+                "builder::builder_get_plan",
+                "builder::builder_create_item",
+                "builder::builder_update_item",
+                "builder::builder_create_plan",
+                "builder::builder_set_task",
+                "builder::builder_set_decision"
             ]
         );
 
@@ -1209,17 +1218,23 @@ mod tests {
         assert!(projects.contains(r#""permissions": ["allow-create-project", "allow-list-projects", "allow-get-project"]"#));
         let devtools = include_str!("../capabilities/main-devtools.json");
         assert!(devtools.contains(r#""permissions": ["allow-get-system-info", "allow-scan-tools", "allow-preview-install-plan"]"#));
-        for capability in [projects, devtools] {
+        let builder = include_str!("../capabilities/main-builder.json");
+        assert!(builder.contains(r#""allow-builder-create-item"#) && builder.contains(r#""allow-builder-set-decision"#));
+        for capability in [projects, devtools, builder] {
             assert!(capability.contains(r#""local": true"#) && capability.contains(r#""webviews": ["main"]"#));
             assert!(!capability.contains("windows") && !capability.contains("remote") && !capability.contains('*'));
             assert!(!capability.contains("core:") && !capability.contains("shell") && !capability.contains("fs:"));
         }
 
         let build = include_str!("../build.rs");
-        for command in ["get_system_info", "scan_tools", "preview_install_plan"] {
+        for command in [
+            "get_system_info", "scan_tools", "preview_install_plan",
+            "builder_list_templates", "builder_list_inventory", "builder_list_plans", "builder_get_plan",
+            "builder_create_item", "builder_update_item", "builder_create_plan", "builder_set_task", "builder_set_decision"
+        ] {
             assert!(build.contains(&format!("\"{command}\"")));
         }
         let config = include_str!("../tauri.conf.json");
-        assert!(config.contains(r#""capabilities": ["main-projects", "main-devtools"]"#));
+        assert!(config.contains(r#""capabilities": ["main-projects", "main-devtools", "main-builder"]"#));
     }
 }

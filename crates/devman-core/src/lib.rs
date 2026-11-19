@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Typed catalog and development-tool helpers. No SQLite, IPC or execution authority.
+pub mod builder;
 pub mod devtools;
 pub mod tool_versions;
 

@@ -1,3 +1,4 @@
+mod builder;
 mod devtools;
 mod projects;
 
@@ -15,11 +16,21 @@ fn main() {
             projects::get_project,
             devtools::get_system_info,
             devtools::scan_tools,
-            devtools::preview_install_plan
+            devtools::preview_install_plan,
+            builder::builder_list_templates,
+            builder::builder_list_inventory,
+            builder::builder_list_plans,
+            builder::builder_get_plan,
+            builder::builder_create_item,
+            builder::builder_update_item,
+            builder::builder_create_plan,
+            builder::builder_set_task,
+            builder::builder_set_decision
         ])
         .setup(|app| {
             use tauri::Manager;
             app.manage(projects::ProjectState::open());
+            app.manage(builder::BuilderState::open());
             WebviewWindowBuilder::new(
                 app,
                 projects::MAIN_LABEL,

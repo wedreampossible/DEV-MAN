@@ -3,6 +3,8 @@
 //! Validated project metadata for the bounded CP003A catalog.
 //! These types carry no execution authority.
 
+pub mod builder;
+
 use std::{error::Error, fmt};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

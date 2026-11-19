@@ -8,6 +8,9 @@ use std::{env, fs::{self, File, Metadata, OpenOptions, DirBuilder, TryLockError}
     io::ErrorKind, os::unix::fs::{MetadataExt, OpenOptionsExt, DirBuilderExt},
     path::{Path, PathBuf, Component}, time::Duration};
 
+mod builder;
+pub use builder::{MAX_INVENTORY_ITEMS, MAX_LISTED_PLANS, SqliteBuilderStore};
+
 type Result<T> = std::result::Result<T,E>;
 const DB: &str = "projects.sqlite3";
 const LOCK: &str = "projects.lock";

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-builder-get-plan"
+description = "Enables the builder_get_plan command without any pre-configured scope."
+commands.allow = ["builder_get_plan"]
+
+[[permission]]
+identifier = "deny-builder-get-plan"
+description = "Denies the builder_get_plan command without any pre-configured scope."
+commands.deny = ["builder_get_plan"]

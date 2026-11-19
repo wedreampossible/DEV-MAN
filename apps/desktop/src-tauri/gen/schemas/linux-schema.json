@@ -177,6 +177,186 @@
       "description": "Permission identifier",
       "oneOf": [
         {
+          "description": "Enables the builder_create_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-create-item",
+          "markdownDescription": "Enables the builder_create_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_create_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-create-plan",
+          "markdownDescription": "Enables the builder_create_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_get_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-get-plan",
+          "markdownDescription": "Enables the builder_get_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_list_inventory command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-list-inventory",
+          "markdownDescription": "Enables the builder_list_inventory command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_list_plans command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-list-plans",
+          "markdownDescription": "Enables the builder_list_plans command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_list_templates command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-list-templates",
+          "markdownDescription": "Enables the builder_list_templates command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_set_decision command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-set-decision",
+          "markdownDescription": "Enables the builder_set_decision command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_set_task command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-set-task",
+          "markdownDescription": "Enables the builder_set_task command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the builder_update_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-builder-update-item",
+          "markdownDescription": "Enables the builder_update_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-project",
+          "markdownDescription": "Enables the create_project command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-project",
+          "markdownDescription": "Enables the get_project command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_system_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-system-info",
+          "markdownDescription": "Enables the get_system_info command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_projects command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-projects",
+          "markdownDescription": "Enables the list_projects command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the preview_install_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-preview-install-plan",
+          "markdownDescription": "Enables the preview_install_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the scan_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-scan-tools",
+          "markdownDescription": "Enables the scan_tools command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_create_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-create-item",
+          "markdownDescription": "Denies the builder_create_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_create_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-create-plan",
+          "markdownDescription": "Denies the builder_create_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_get_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-get-plan",
+          "markdownDescription": "Denies the builder_get_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_list_inventory command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-list-inventory",
+          "markdownDescription": "Denies the builder_list_inventory command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_list_plans command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-list-plans",
+          "markdownDescription": "Denies the builder_list_plans command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_list_templates command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-list-templates",
+          "markdownDescription": "Denies the builder_list_templates command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_set_decision command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-set-decision",
+          "markdownDescription": "Denies the builder_set_decision command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_set_task command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-set-task",
+          "markdownDescription": "Denies the builder_set_task command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the builder_update_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-builder-update-item",
+          "markdownDescription": "Denies the builder_update_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-project",
+          "markdownDescription": "Denies the create_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_project command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-project",
+          "markdownDescription": "Denies the get_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_system_info command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-system-info",
+          "markdownDescription": "Denies the get_system_info command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_projects command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-projects",
+          "markdownDescription": "Denies the list_projects command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the preview_install_plan command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-preview-install-plan",
+          "markdownDescription": "Denies the preview_install_plan command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the scan_tools command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-scan-tools",
+          "markdownDescription": "Denies the scan_tools command without any pre-configured scope."
+        },
+        {
           "description": "Default core plugins set.\n#### This default permission set includes:\n\n- `core:path:default`\n- `core:event:default`\n- `core:window:default`\n- `core:webview:default`\n- `core:app:default`\n- `core:image:default`\n- `core:resources:default`\n- `core:menu:default`\n- `core:tray:default`",
           "type": "string",
           "const": "core:default",

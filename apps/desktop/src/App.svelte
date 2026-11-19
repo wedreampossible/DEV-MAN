@@ -1,5 +1,6 @@
 <script lang="ts">
   import DevelopmentTools from './DevelopmentTools.svelte';
+  import ProjectBuilder from './ProjectBuilder.svelte';
   import Projects from './Projects.svelte';
   const modules = [
     {
@@ -163,6 +164,8 @@
 
     {#if active === 'Projects'}
       <Projects />
+    {:else if active === 'Project Builder'}
+      <ProjectBuilder />
     {:else if active === 'Development Tools'}
       <DevelopmentTools />
     {:else if active === 'Overview'}
@@ -207,7 +210,7 @@
           >
             <div class="module-title">
               <strong>{item.name}</strong>
-              <span>{item.name === 'Development Tools' ? 'READ-ONLY' : 'PREVIEW'}</span>
+              <span>{item.name === 'Project Builder' ? 'ALPHA 0.2' : item.name === 'Development Tools' ? 'READ-ONLY' : 'PREVIEW'}</span>
             </div>
             <p>{item.detail}</p>
           </button>

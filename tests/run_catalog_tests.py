@@ -86,6 +86,7 @@ def main() -> int:
 
             run("domain and core", "-p", "devman-domain", "-p", "devman-core")
             run("storage integration", "-p", "devman-storage", "--test", "sqlite_catalog")
+            run("builder storage integration", "-p", "devman-storage", "--test", "builder_store")
             groups = {
                 "transaction-fixtures": [
                     "transaction_fixtures::c1_t08_real_mid_transaction_constraint",
