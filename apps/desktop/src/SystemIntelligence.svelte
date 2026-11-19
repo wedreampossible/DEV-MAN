@@ -88,18 +88,32 @@
     }
   }
 
+  function gpuType(gpu: Observation): string {
+    const hint = gpu.attributes['INTEGRATION'];
+    return hint === 'INTEGRATED' ? 'Integrated' : hint === 'DEDICATED' ? 'Dedicated' : 'Unknown';
+  }
+
   const statusLabels: Record<string, string> = {
     DETECTED: 'DETECTED',
     PARTIAL: 'PARTIAL',
     UNKNOWN: 'UNKNOWN',
     NOT_DETECTED: 'NOT DETECTED'
   };
+  // A failed provider is reported as an empty report with a sanitized warning.
+  function failedProvider(name: string): boolean {
+    const p = provider(name);
+    return !!p && p.observations.length === 0 && p.warnings.length > 0;
+  }
+  function failedMessage(name: string): string {
+    const p = provider(name)!;
+    return p.warnings[0] ?? `${name} information could not be read on this computer`;
+  }
 </script>
 
 <section class="hero">
   <div class="eyebrow">SYSTEM INTELLIGENCE / ALPHA 0.3</div>
   <h1>Know your machine.</h1>
-  <p>Read-only discovery of this computer's operating system, processor, memory and storage.</p>
+  <p>Read-only discovery of this computer's operating system, processor, memory, storage and graphics.</p>
   <div class="badge">READ-ONLY · RESULTS ARE TEMPORARY</div>
 </section>
 
@@ -132,6 +146,33 @@
 {:else if error}
   <p class="si-error" role="alert">{error}</p>
 {:else if hasReport}
+  <section class="si-gpu">
+    <h2 class="si-gpu-title">GRAPHICS &amp; GPU</h2>
+    {#if provider('gpu')?.observations.length}
+      <div class="si-grid">
+        {#each provider('gpu')!.observations as gpu, index}
+          <article class="si-card" aria-label={`GPU ${index + 1}`}>
+            <h3>GPU {index + 1}</h3>
+            <div class="si-row"><span>Manufacturer</span><strong>{gpu.attributes['MANUFACTURER'] ?? 'Unknown manufacturer'}</strong></div>
+            <div class="si-row"><span>Identity</span><strong>{gpu.attributes['MANUFACTURER'] ? `${gpu.attributes['MANUFACTURER']} graphics device` : 'Unidentified GPU'}{#if gpu.attributes['DEVICE_ID']} ({gpu.attributes['VENDOR_ID'] ?? '?'}:{gpu.attributes['DEVICE_ID']}){/if}</strong></div>
+            <div class="si-row"><span>Type</span><strong>{gpuType(gpu)}</strong></div>
+            <div class="si-row"><span>Kernel driver</span><strong>{gpu.attributes['DRIVER'] ?? 'Not available'}</strong></div>
+            <div class="si-row"><span>Driver version</span><strong>{gpu.attributes['DRIVER_VERSION'] ?? 'Not available'}</strong></div>
+            <div class="si-row"><span>Capabilities</span><strong>Not tested</strong></div>
+            <span class="si-status-chip {gpu.status.toLowerCase()}" aria-label={`Discovery status: ${statusLabels[gpu.status] ?? gpu.status}`}>{statusLabels[gpu.status] ?? gpu.status}</span>
+          </article>
+        {/each}
+      </div>
+    {:else if failedProvider('gpu')}
+      <article class="si-card si-failed-card" role="alert">
+        <p class="si-failed">Graphics information could not be read on this computer. Other sections below may still show results.</p>
+      </article>
+    {:else}
+      <article class="si-card"><p class="si-empty">No GPUs were detected or graphics information was unavailable.</p></article>
+    {/if}
+    <p class="si-empty">GPU detection does not verify CUDA, Vulkan, OpenGL, video encoding, compute or hardware rendering; these are not tested.</p>
+  </section>
+
   {#if hasWarnings}
     <p class="si-status">Some information could not be read; partial results are shown below.</p>
   {/if}
@@ -151,7 +192,11 @@
         <div class="si-row"><span>Architecture</span><strong>{attribute('os', 'ARCH') ?? 'Unknown'}</strong></div>
         <span class="si-status-chip {os.status.toLowerCase()}">{statusLabels[os.status] ?? os.status}</span>
       {:else}
-        <p class="si-empty">No operating system information was returned.</p>
+        {#if failedProvider('os')}
+          <p class="si-failed" role="alert">{failedMessage('os')}</p>
+        {:else}
+          <p class="si-empty">No operating system information was returned.</p>
+        {/if}
       {/if}
     </article>
 
@@ -169,7 +214,11 @@
         <div class="si-row"><span>Architecture</span><strong>{attribute('cpu', 'ARCH') ?? 'Unknown'}</strong></div>
         <span class="si-status-chip {cpu.status.toLowerCase()}">{statusLabels[cpu.status] ?? cpu.status}</span>
       {:else}
-        <p class="si-empty">No processor information was returned.</p>
+        {#if failedProvider('cpu')}
+          <p class="si-failed" role="alert">{failedMessage('cpu')}</p>
+        {:else}
+          <p class="si-empty">No processor information was returned.</p>
+        {/if}
       {/if}
     </article>
 
@@ -187,7 +236,11 @@
         {/if}
         <span class="si-status-chip {memory.status.toLowerCase()}">{statusLabels[memory.status] ?? memory.status}</span>
       {:else}
-        <p class="si-empty">No memory information was returned.</p>
+        {#if failedProvider('memory')}
+          <p class="si-failed" role="alert">{failedMessage('memory')}</p>
+        {:else}
+          <p class="si-empty">No memory information was returned.</p>
+        {/if}
       {/if}
     </article>
 
@@ -207,7 +260,11 @@
           <p class="si-empty">Some drives could not be identified and are shown as unknown.</p>
         {/if}
       {:else}
-        <p class="si-empty">No storage information was returned.</p>
+        {#if failedProvider('storage')}
+          <p class="si-failed" role="alert">{failedMessage('storage')}</p>
+        {:else}
+          <p class="si-empty">No storage information was returned.</p>
+        {/if}
       {/if}
     </article>
   </section>
@@ -239,6 +296,8 @@
   .discover-button.secondary { background: transparent; color: #65e7cf; border: 1px solid #65e7cf; }
   .si-status { color: #9fb2c9; margin: 10px 0; }
   .si-error { color: #ff8b8b; margin: 10px 0; }
+  .si-failed { color: #ff8b8b; margin: 6px 0 0; font-size: 0.92rem; }
+  .si-failed-card { border-color: #7a4048; }
   .si-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 18px 0; }
   .si-card { background: #10151e; border: 1px solid #2a3646; border-radius: 10px; padding: 16px; min-width: 0; }
   .si-card h2 { margin: 0 0 10px; font-size: 1rem; color: #e8eef7; }
@@ -253,5 +312,7 @@
   .si-status-chip.detected { border-color: #65e7cf; color: #65e7cf; }
   .si-status-chip.partial { border-color: #e7c865; color: #e7c865; }
   .si-status-chip.unknown, .si-status-chip.not_detected { border-color: #52637a; color: #9fb2c9; }
+  .si-gpu-title { font-size: 1.05rem; letter-spacing: 0.08em; color: #65e7cf; margin: 18px 0 0; }
+  .si-card h3 { margin: 0 0 10px; font-size: 1rem; color: #e8eef7; }
   .si-notice p { color: #c4cedc; }
 </style>

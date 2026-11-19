@@ -50,6 +50,7 @@ pub enum ObservationKind {
     Processor,
     Memory,
     Storage,
+    Graphics,
     DevelopmentTool,
     ConnectedDevice,
 }
@@ -61,6 +62,7 @@ impl ObservationKind {
             Self::Processor => "CPU",
             Self::Memory => "MEMORY",
             Self::Storage => "STORAGE",
+            Self::Graphics => "GPU",
             Self::DevelopmentTool => "DEV_TOOL",
             Self::ConnectedDevice => "DEVICE",
         }
@@ -72,6 +74,7 @@ impl ObservationKind {
             "CPU" => Ok(Self::Processor),
             "MEMORY" => Ok(Self::Memory),
             "STORAGE" => Ok(Self::Storage),
+            "GPU" => Ok(Self::Graphics),
             "DEV_TOOL" => Ok(Self::DevelopmentTool),
             "DEVICE" => Ok(Self::ConnectedDevice),
             _ => Err(DiscoveryError::InvalidKind),

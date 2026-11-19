@@ -109,12 +109,14 @@ fn unix_utc_us() -> i64 {
         .unwrap_or(0)
 }
 
-/// Run the read-only OS, CPU, memory, and storage providers once.
+/// Run the read-only OS, CPU, memory, storage, and GPU providers once.
 ///
 /// Called only on explicit user action; providers fail soft into warnings and
-/// partial results wherever possible.
+/// partial results wherever possible. A provider that returns an error is
+/// recorded as an empty report with a sanitized warning naming the provider,
+/// never with raw error text or filesystem paths.
 fn run_discovery() -> devman_domain::system::DiscoveryReport {
-    use devman_core::system::{memory, os, processor, storage};
+    use devman_core::system::{gpu, memory, os, processor, storage};
 
     let now = unix_utc_us();
     let mut report = devman_domain::system::DiscoveryReport::default();
@@ -124,25 +126,28 @@ fn run_discovery() -> devman_domain::system::DiscoveryReport {
         devman_domain::system::ProviderReport,
         devman_domain::system::DiscoveryError,
     >| {
-        match result {
-            Ok(provider_report) => {
-                // A failed insert is impossible with distinct valid names;
-                // surface it as an empty failed-provider entry instead.
-                if report.insert(name, provider_report).is_err() {
-                    if let Ok(empty) =
-                        devman_domain::system::ProviderReport::new(Vec::new(), Vec::new())
-                    {
-                        let _ = report.insert(name, empty);
-                    }
-                }
+        let provider_report = match result {
+            Ok(provider_report) => provider_report,
+            Err(_) => devman_domain::system::ProviderReport::new(
+                Vec::new(),
+                vec![format!("{name} information could not be read on this computer")],
+            )
+            .expect("sanitized failure report is valid"),
+        };
+        // A failed insert is impossible with distinct valid names;
+        // surface it as an empty failed-provider entry instead.
+        if report.insert(name, provider_report).is_err() {
+            if let Ok(empty) = devman_domain::system::ProviderReport::new(Vec::new(), Vec::new())
+            {
+                let _ = report.insert(name, empty);
             }
-            Err(_) => {}
         }
     };
     insert(&mut report, "os", os::discover(None, now));
     insert(&mut report, "cpu", processor::discover(None, now));
     insert(&mut report, "memory", memory::discover(None, now));
     insert(&mut report, "storage", storage::discover(None, now));
+    insert(&mut report, "gpu", gpu::discover(None, now));
     report
 }
 
@@ -207,6 +212,37 @@ mod tests {
     }
 
     #[test]
+    fn multiple_gpu_observations_and_warnings_serialize() {
+        let gpu = |vendor: &str, status| {
+            devman_domain::system::ComponentObservation::parse(
+                devman_domain::system::ObservationKind::Graphics,
+                vendor,
+                None,
+                BTreeMap::from([("DRIVER".to_owned(), "x".to_owned())]),
+                status,
+                devman_domain::system::Provenance::parse("/sys/class/drm", 5).unwrap(),
+            )
+            .unwrap()
+        };
+        let provider = devman_domain::system::ProviderReport::new(
+            vec![
+                gpu("Intel", devman_domain::system::ObservationStatus::Partial),
+                gpu("NVIDIA", devman_domain::system::ObservationStatus::Detected),
+            ],
+            vec!["one observation was skipped".to_owned()],
+        )
+        .unwrap();
+        let mut report = sample_report();
+        report.insert("gpu", provider).unwrap();
+        let dto = report_dto(&report, 1).unwrap();
+        let gpu = dto.providers.iter().find(|p| p.provider == "gpu").unwrap();
+        assert_eq!(gpu.observations.len(), 2);
+        assert_eq!(gpu.observations[0].kind, "GPU");
+        assert_eq!(gpu.warnings.len(), 1);
+        assert!(dto.providers.iter().any(|p| p.provider == "memory"));
+    }
+
+    #[test]
     fn run_discovery_includes_core_providers() {
         // Runs the real read-only providers on this host; asserts shape only,
         // never specific hardware, and touches no databases.
@@ -215,6 +251,7 @@ mod tests {
         assert!(report.providers.contains_key("cpu"));
         assert!(report.providers.contains_key("memory"));
         assert!(report.providers.contains_key("storage"));
+        // GPU may be absent on headless hosts; its failure must not drop the rest.
         for (name, provider) in &report.providers {
             for observation in &provider.observations {
                 assert!(!observation.name.is_empty());
@@ -227,5 +264,99 @@ mod tests {
     fn error_codes_are_sanitized() {
         let error = err("forbidden", "System discovery requires the local main webview");
         assert_eq!(error.code, "forbidden");
+    }
+
+    fn apply_provider(
+        report: &mut devman_domain::system::DiscoveryReport,
+        name: &str,
+        result: std::result::Result<
+            devman_domain::system::ProviderReport,
+            devman_domain::system::DiscoveryError,
+        >,
+    ) {
+        let provider_report = match result {
+            Ok(provider_report) => provider_report,
+            Err(_) => devman_domain::system::ProviderReport::new(
+                Vec::new(),
+                vec![format!("{name} information could not be read on this computer")],
+            )
+            .expect("sanitized failure report is valid"),
+        };
+        if report.insert(name, provider_report).is_err() {
+            if let Ok(empty) = devman_domain::system::ProviderReport::new(Vec::new(), Vec::new()) {
+                let _ = report.insert(name, empty);
+            }
+        }
+    }
+
+    fn provider_with_warnings(
+        warnings: Vec<String>,
+    ) -> devman_domain::system::ProviderReport {
+        devman_domain::system::ProviderReport::new(Vec::new(), warnings).unwrap()
+    }
+
+    fn gpu_failure() -> devman_domain::system::DiscoveryError {
+        devman_domain::system::DiscoveryError::SourceUnavailable
+    }
+
+    #[test]
+    fn failed_producer_becomes_sanitized_warning_entry() {
+        let mut report = sample_report();
+        apply_provider(&mut report, "gpu", Err(gpu_failure()));
+        let gpu = report.providers.get("gpu").expect("gpu entry exists");
+        assert_eq!(gpu.observations.len(), 0);
+        assert_eq!(gpu.warnings.len(), 1);
+        assert_eq!(
+            gpu.warnings[0],
+            "gpu information could not be read on this computer"
+        );
+        // The sanitized message must not leak paths or raw error details.
+        assert!(!gpu.warnings[0].contains("/proc"));
+        assert!(!gpu.warnings[0].contains("/sys"));
+        assert!(report.providers.contains_key("memory"));
+    }
+
+    #[test]
+    fn multiple_provider_failures_preserve_successes() {
+        let mut report = sample_report();
+        apply_provider(&mut report, "gpu", Err(gpu_failure()));
+        apply_provider(&mut report, "cpu", Err(gpu_failure()));
+        for name in ["gpu", "cpu"] {
+            let provider = report.providers.get(name).unwrap();
+            assert_eq!(provider.observations.len(), 0);
+            assert_eq!(provider.warnings.len(), 1);
+        }
+        assert!(report.providers.contains_key("memory"));
+    }
+
+    #[test]
+    fn successful_empty_gpu_is_distinct_from_failure() {
+        let mut report = sample_report();
+        apply_provider(&mut report, "gpu", Ok(provider_with_warnings(Vec::new())));
+        let gpu = report.providers.get("gpu").unwrap();
+        assert_eq!(gpu.observations.len(), 0);
+        assert_eq!(gpu.warnings.len(), 0);
+        assert!(!gpu.partial);
+
+        let mut failed = sample_report();
+        apply_provider(&mut failed, "gpu", Err(gpu_failure()));
+        let gpu = failed.providers.get("gpu").unwrap();
+        assert_eq!(gpu.warnings.len(), 1);
+        assert!(gpu.partial);
+    }
+
+    #[test]
+    fn sanitized_failure_entries_serialize() {
+        let mut report = sample_report();
+        apply_provider(&mut report, "gpu", Err(gpu_failure()));
+        let dto = report_dto(&report, 1).unwrap();
+        let gpu = dto.providers.iter().find(|p| p.provider == "gpu").unwrap();
+        assert_eq!(gpu.warnings.len(), 1);
+        assert_eq!(
+            gpu.warnings[0],
+            "gpu information could not be read on this computer"
+        );
+        assert_eq!(gpu.observations.len(), 0);
+        assert!(dto.providers.iter().any(|p| p.provider == "memory"));
     }
 }

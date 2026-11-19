@@ -1,6 +1,7 @@
 <script lang="ts">
   import DevelopmentTools from './DevelopmentTools.svelte';
   import ProjectBuilder from './ProjectBuilder.svelte';
+  import ProjectReadiness from './ProjectReadiness.svelte';
   import Projects from './Projects.svelte';
   import SystemIntelligence from './SystemIntelligence.svelte';
   const modules: { name: string; detail: string; icon: string; heading?: string; features: string[] }[] = [
@@ -44,9 +45,22 @@
       ]
     },
     {
+      name: 'Project Command Center',
+      detail: 'Intelligent setup, validation & execution',
+      icon: '04',
+      features: [
+        'Evidence-based requirement assessments',
+        'Intelligent prioritized action plan engine',
+        'Guided validation checklists and tests',
+        'Hardware, software and inventory matching',
+        'Podcast Studio flagship workflow',
+        'Active Builder task integration'
+      ]
+    },
+    {
       name: 'System Intelligence',
       detail: 'Local system discovery and overview',
-      icon: '04',
+      icon: '05',
       features: [
         'Operating system identification',
         'Processor and memory overview',
@@ -59,7 +73,7 @@
     {
       name: 'Development Tools',
       detail: 'SDKs, compilers and utilities',
-      icon: '05',
+      icon: '06',
       features: [
         'Installed development tools',
         'Programming language toolchains',
@@ -72,7 +86,7 @@
     {
       name: 'Firmware & Source',
       detail: 'Upstream releases and tracking',
-      icon: '06',
+      icon: '07',
       features: [
         'Firmware release catalog',
         'Android ROM and kernel sources',
@@ -86,7 +100,7 @@
       name: 'AI Collaboration',
       detail: 'Organize AI assistants, assign roles, share project context, and coordinate work across models and providers.',
       heading: 'AI Collaboration Workspace',
-      icon: '07',
+      icon: '08',
       features: [
         'Task Planning & Coordination',
         'Research & Knowledge',
@@ -101,7 +115,7 @@
     {
       name: 'Jobs & Approvals',
       detail: 'Controlled execution workflows',
-      icon: '08',
+      icon: '09',
       features: [
         'Pending and completed jobs',
         'Execution plans and permissions',
@@ -185,6 +199,8 @@
       <DevelopmentTools />
     {:else if active === 'System Intelligence'}
       <SystemIntelligence />
+    {:else if active === 'Project Command Center' || active === 'Project Readiness'}
+      <ProjectReadiness />
     {:else if active === 'Overview'}
       <section class="hero">
         <div class="eyebrow">UNIVERSAL DEVELOPMENT MANAGER</div>
@@ -227,7 +243,7 @@
           >
             <div class="module-title">
               <strong>{item.name}</strong>
-              <span>{item.name === 'Project Builder' ? 'ALPHA 0.2' : item.name === 'Development Tools' ? 'READ-ONLY' : 'PREVIEW'}</span>
+              <span>{item.name === 'Project Builder' ? 'ALPHA 0.2' : item.name === 'Project Readiness' ? 'READINESS' : item.name === 'System Intelligence' ? 'ALPHA 0.3' : item.name === 'Development Tools' ? 'READ-ONLY' : 'PREVIEW'}</span>
             </div>
             <p>{item.detail}</p>
           </button>

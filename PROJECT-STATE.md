@@ -1,5 +1,46 @@
 # DEV-MAN project state
 
+## DEV-MAN DEVELOPMENT PAUSED — NOVEMBER 19, 2026
+
+**Completed:**
+- Alpha 0.3D — GPU Discovery
+- Project Genesis — Readiness Engine
+- Alpha 0.4 — Inventory Integration
+- Alpha 0.5 — Project Command Center
+- Alpha 0.5.1 — Integration Corrections
+
+**Acceptance:**
+WILKO completed GUI testing and confirmed the application looks good.
+
+**Reported automated verification:**
+- 59 Rust core tests passed.
+- 43 Rust desktop tests passed.
+- Frontend checks and build passed.
+- 22 catalog/security test groups passed.
+- Git whitespace checks passed.
+
+**Current implementation model:**
+Google Gemini API — Gemini 3.5 Flash.
+
+**Next milestone:**
+**ALPHA 0.6 — PROJECT EXECUTION & WORKSHOP INTELLIGENCE**
+
+**Planned capabilities:**
+1. Equipment allocation across projects.
+2. Quantity and resource conflict detection.
+3. Reversible engineering changes.
+4. Change-impact analysis.
+5. Specialized Android ROM, Local AI, electronics, 3D printing and Podcast Studio workflows.
+6. Improved project milestone tracking.
+
+**Deferred pending separate authorization:**
+- Expanded hardware discovery.
+- New executable scanner allowlists.
+- Rust readiness IPC exposure.
+- Automated inventory imports.
+
+---
+
 Purpose: a local engineering workspace for software, hardware, projects, tools and AI collaboration. Product-first: build useful functionality, reuse code, test what matters, keep infrastructure and documentation small.
 
 Foundation: accepted CP003A domain/core/storage and SQLite behavior. Preserve validation, cursor pagination, ownership locking, integrity checks, WAL/FULL synchronization and uncertainty handling. Database: $XDG_DATA_HOME/devman/projects.sqlite3, falling back to ~/.local/share/devman/projects.sqlite3. No destructive migrations; tests use fresh private directories under a trusted target (CP003A rejects writable /tmp ancestors).
@@ -51,3 +92,95 @@ These are approved product directions, not implemented features or authorization
 ## Checkpoint status
 
 The initial checkpoint attempt exited 128 with `Author identity unknown`; no identity was invented or configured during that failed attempt. This was resolved: local checkpoint commit `aba9b230af51dd367ec9456041a41879f42653d1` on `alpha1a-projects` has parent `115d50e973c30b46297161591e832993d079d76b` and contains 32 files. The coordinator observed four generated schema JSON files still modified and unstaged in the original `alpha1a-projects` worktree after the commit; those changes are absent from this separate documentation worktree. No remote push was reported.
+
+## Alpha 0.3D — GPU discovery (uncommitted; manual GUI verification pending)
+
+- Implemented: read-only GPU provider (`crates/devman-core/src/system/gpu.rs`) reading `/sys/class/drm/cardN/device` (vendor/device IDs, PCI class, kernel driver from `uevent`, module version where exported). Connectors and render nodes are skipped; multiple GPUs are separate observations. No serials, PCI slots or subsystem IDs are collected.
+- Integrated/dedicated type is never inferred from vendor alone; it is reported as Unknown.
+- System Intelligence now runs five providers (OS, CPU, memory, storage, GPU) through the existing `get_system_discovery` command; a failed GPU provider does not discard other results. No new IPC command or permission.
+- Dashboard: "GRAPHICS & GPU" section with one card per GPU; capabilities (CUDA, Vulkan, OpenGL, encoding, compute) are shown as "Not tested". Results remain temporary and click-initiated.
+- Automated: devman-core, devman-desktop tests, desktop build, `pnpm check`/`pnpm build`, catalog runner and `git diff --check` passed.
+- Limitations: driver versions unavailable for drivers that export none (e.g. i915); no capability validation; not visually accepted.
+- Error handling: a provider failure is reported as a sanitized warning naming the provider (no raw errors or filesystem paths); successful results are preserved and one failure never aborts the scan. Failed GPU discovery is distinct from detecting zero GPUs.
+
+## Project Genesis — Project Readiness & Capability Engine (uncommitted; manual GUI verification pending)
+
+- Implemented: Pure Rust Capability & Readiness Engine (`crates/devman-core/src/readiness.rs`) evaluating project requirement rules against collected evidence.
+  - Strict 6-state assessment: SUPPORTED_BY_EVIDENCE, POSSIBLY_SUPPORTED, NEEDS_VALIDATION, UNKNOWN, MISSING_OR_NOT_DETECTED, INCOMPATIBLE.
+  - Alternatives, minimum numeric/version values, conflict detection, related capability hints (downgraded to possible, never confirmed).
+  - Summary verdicts: ALL_ESSENTIALS_SUPPORTED_BY_EVIDENCE, GAPS_FOUND, NOT_VERIFIED (never a generic "Ready").
+- Implemented: Flagship starter template "Podcast and streaming studio" (`podcast-streaming-studio`, version 1) in `crates/devman-core/src/builder/templates.rs`.
+  - Comprehensive hardware and software requirements (computer, microphone, headphones, recording storage, audio interface, camera, recording software, media tools, hardware encoding).
+  - 10 milestone tasks from format definition to final recording test.
+  - Universal terminology, no personal references, no hardware compatibility claims without validation.
+- Implemented: TypeScript readiness evaluator mirror (`apps/desktop/src/readiness.ts`) mapping template requirements to capability rules and extracting evidence from existing read-only IPC outputs (`get_system_discovery` and `scan_tools`).
+- Implemented: User-facing "Project Readiness" dashboard (`apps/desktop/src/ProjectReadiness.svelte`) in desktop frontend, registered in `App.svelte`.
+  - Workflow: Select Template -> Discover Capabilities -> Evaluate Requirements -> Identify Gaps -> Recommended Next Steps.
+  - Read-only, user-initiated analysis; no auto-scan on open; no automatic persistence.
+  - Optional read-only alignment with Builder project plans.
+  - Scoped dark theme with teal accents; accessible and responsive.
+- Security: No new Tauri permissions, no new dependencies, no DB migrations, no shell commands, no root, no automatic inventory writes.
+- Verification: All devman-core (56 unit tests including 10 readiness tests), devman-desktop, and catalog tests passed; `pnpm check` and `pnpm build` clean; `git diff --check` clean.
+- Manual GUI verification: PENDING WILKO acceptance.
+## Alpha 0.4 — Complete Project Readiness Integration (uncommitted; manual GUI verification pending)
+
+- Implemented: Component inventory integration in Project Readiness (`ProjectReadiness.svelte` & `readiness.ts`).
+  - Active and verified inventory loaded via authorized read-only IPC `builder_list_inventory`.
+  - Unidentified or retired components are never treated as verified available hardware.
+  - Verified items contribute evidence with quantity thresholds matching project requirements.
+- Implemented: Unified Requirement Matrix in Project Readiness:
+  - Format: REQUIREMENT | DETECTED SYSTEM EVIDENCE | OWNED INVENTORY | ASSESSMENT | NEXT ACTION.
+  - Clear separation between system hardware evidence, tool scan evidence, owned inventory, and authoritative manual Builder decisions.
+- Implemented: Active Builder Project integration:
+  - Allows selecting existing Builder project instances with tasks progress (`tasks_done` / `tasks_total`).
+  - Interactive project checklist with real-time task toggling using validated `builder_set_task` IPC.
+  - Optimistic concurrency and explicit-only database mutations preserved.
+- Implemented: Podcast Studio Workflow:
+  - Working evaluation of computer capabilities, storage, software, audio equipment (microphones, headphones, audio interfaces), and cameras.
+  - Unknown equipment correctly flagged as UNKNOWN or NEEDS VALIDATION without hardcoded user hardware.
+  - Beginner-friendly sections: WHAT I HAVE, WHAT I NEED, WHAT IS UNKNOWN, WHAT TO DO NEXT.
+- Testing & Verification:
+  - Rust core tests: 57 passed (including `inventory_evidence_and_quantity_rules`).
+  - Rust desktop tests: 43 passed (2 ignored).
+  - Desktop frontend: `pnpm check` and `pnpm build` passed without errors or warnings.
+  - Catalog test suite: all 21 checks passed (`ok: true`).
+  - `git diff --check`: clean.
+- Manual GUI verification: PENDING WILKO acceptance.
+
+## Alpha 0.5 — Project Command Center & Intelligent Action Plan Engine (uncommitted; manual GUI verification pending)
+
+- Implemented: Project Command Center in `apps/desktop/src/ProjectReadiness.svelte` & `App.svelte`.
+  - Upgraded module from passive readiness analysis into a guided preparation, validation, and execution center.
+  - 6-step unified workflow: 1. Select Project & Instance -> 2. Discover Capabilities & Inventory -> 3. Readiness Verdict & Mission Overview -> 4. What I Have / Need / Unknown -> 5. Intelligent Action Plan -> 6. Guided Validation Checklist -> 7. Unified Requirement Matrix -> 8. Active Project Checklist.
+- Implemented: Intelligent Action Plan Engine (`crates/devman-core/src/readiness.rs` & `apps/desktop/src/readiness.ts`).
+  - Pure, deterministic action generation from requirement assessments and inventory status.
+  - 7 standard action categories: READY_TO_CONTINUE, VERIFY, IDENTIFY, ACQUIRE, CONFIGURE, TEST, BLOCKED.
+  - 4 priority tiers: CRITICAL (missing essential), HIGH (unverified essential), MEDIUM (optional/configuration), LOW (ready to continue).
+  - Explicit action metadata: Action ID, requirement ID, title, plain-English explanation, category, priority, missing evidence, validation procedure, expected completion result, and linked Builder task key.
+  - Spotlight feature for the most relevant next recommended action.
+  - Interactive category filtering: All, Critical, High, Verify/Test, Acquire.
+- Implemented: Guided Validation Workflow.
+  - Interactive validation procedure checklists for hardware (microphones, cameras, GPUs, platform tools/ADB) and software (toolchain, OBS, media tools).
+  - Clear breakdown: Requirement -> Current Automated Evidence -> Validation Procedure Steps -> Expected Result -> Current Status.
+  - Zero command execution: clear instructions for manual functional verification without automated flashing, driver modifications, or command execution.
+- Implemented: Equipment & Inventory Intelligence.
+  - Distinct handling for Owned & Verified, Owned but Unverified, Possible Substitute, Unknown Component, Retired/Unavailable, and Not Found.
+  - Guided identification checklists for unknown components.
+  - Quantity shortfalls accurately highlighted; retired components strictly excluded.
+- Implemented: Software Preparation Planner.
+  - Evaluates system PATH and tool detection without package-manager downloads, installs, or environment modifications.
+  - Recommendation-only guidance for developer toolchains, OBS Studio, and media utilities.
+- Implemented: Podcast & Streaming Studio Reference Workflow.
+  - Full end-to-end preparation across Computer, Audio, Video, and Production.
+- Multi-project Reusability:
+  - Universal engine architecture supporting Android ROM & Kernel, Autonomous Boat & Rover, Local AI Lab, 3D Printing & Electronics, Game Dev, and Custom Software.
+- Security:
+  - Zero new IPC commands, zero new Tauri permissions, zero new dependencies, zero database migrations.
+  - Strictly read-only analysis and user-initiated explicit updates via existing authorized Builder task commands (`builder_set_task`).
+- Verification:
+  - Rust core tests: 59 passed (including `test_action_item_generation_deterministic` and `test_validation_procedures_for_standard_requirements`).
+  - Rust desktop tests: 43 passed (2 ignored).
+  - Desktop frontend: `pnpm check` (0 errors, 0 warnings) and `pnpm build` clean.
+  - Catalog test runner: all 21 checks passed (`ok: true`).
+  - `git diff --check`: clean.
+- Manual GUI verification: PENDING WILKO acceptance.

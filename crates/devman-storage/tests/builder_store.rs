@@ -70,7 +70,7 @@ fn init() {
     let mut s = store(TIME);
     let found = s.templates().unwrap();
     assert_eq!(found.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), templates::library().iter().map(|t| t.id).collect::<Vec<_>>());
-    assert_eq!(found.len(), 6);
+    assert_eq!(found.len(), 7);
     for (stored, source) in found.iter().zip(templates::library()) {
         assert_eq!((stored.version, stored.name.as_str(), stored.category.as_str()), (source.version, source.name, source.category));
         assert_eq!(stored.prerequisites, source.prerequisites);
@@ -138,7 +138,7 @@ fn init() {
 fn reopen() {
     let mut s = store(TIME + 100);
     let p = project(PROJECT);
-    assert_eq!(s.templates().unwrap().len(), 6);
+    assert_eq!(s.templates().unwrap().len(), 7);
     let plan = s.plan(p).unwrap().expect("plan persisted");
     assert_eq!(plan.tasks[0].completed_utc_us, Some(TIME + 6));
     assert_eq!(plan.tasks[1].completed_utc_us, None);
@@ -191,7 +191,7 @@ fn rejected() {
 }
 fn empty() {
     let s = store(TIME);
-    assert_eq!(s.templates().unwrap().len(), 6);
+    assert_eq!(s.templates().unwrap().len(), 7);
 }
 
 #[test]
@@ -217,9 +217,9 @@ fn builder_state_persists_across_restart() {
     assert!(!catalog_db(&root).exists(), "the builder store must not create the project catalog");
     assert_eq!(number(&db, "PRAGMA application_id"), BUILDER_APPLICATION_ID);
     assert_eq!(number(&db, "PRAGMA user_version"), 1);
-    assert_eq!(number(&db, "SELECT count(*) FROM templates"), 6);
+    assert_eq!(number(&db, "SELECT count(*) FROM templates"), 7);
     child(&root, "reopen");
-    assert_eq!(number(&db, "SELECT count(*) FROM templates"), 6);
+    assert_eq!(number(&db, "SELECT count(*) FROM templates"), 7);
     assert_eq!(number(&db, "SELECT count(*) FROM inventory_items"), 3);
     // History is kept: three revisions of the edited item, and every change is an event.
     assert_eq!(number(&db, "SELECT count(*) FROM inventory_revisions WHERE item_id=x'00000000000000000000000000000001'"), 3);

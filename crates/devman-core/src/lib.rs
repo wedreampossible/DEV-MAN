@@ -2,6 +2,7 @@
 //! Typed catalog and development-tool helpers. No SQLite, IPC or execution authority.
 pub mod builder;
 pub mod devtools;
+pub mod readiness;
 pub mod system;
 pub mod tool_versions;
 

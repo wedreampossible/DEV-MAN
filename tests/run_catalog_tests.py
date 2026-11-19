@@ -132,6 +132,16 @@ def main() -> int:
                     extra={"XDG_DATA_HOME": str(root), "DMN_REMAINING_CASE": case})
 
             run("desktop", "-p", "devman-desktop")
+
+            node_cmd = ["node", "--test", "tests/plan-requirements.test.mjs", "tests/alpha-0-5-1.test.mjs"]
+            node_res = subprocess.run(
+                node_cmd, cwd=REPO, env=env,
+                stdout=sys.stderr if args.json else None,
+                check=False,
+            )
+            results.append({"name": "frontend unit tests", "exit_code": node_res.returncode})
+            if node_res.returncode:
+                raise RuntimeError(f"frontend unit tests failed with exit code {node_res.returncode}")
     except (OSError, RuntimeError) as error:
         failure = str(error)
         print(f"Catalog tests failed: {failure}", file=sys.stderr)

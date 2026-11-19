@@ -16,7 +16,7 @@ const COMPUTER: &[&str] = &["workstation", "desktop", "laptop", "pc", "computer"
 const GIT: &[&str] = &["git"];
 const EDITOR: &[&str] = &["editor", "ide", "vs code", "vscode", "vim", "emacs"];
 
-static LIBRARY: [Template; 6] = [
+static LIBRARY: [Template; 7] = [
     Template {
         id: "android-rom-kernel", version: 1, name: "Android custom ROM and kernel", category: "Mobile & embedded",
         summary: "Build, boot-test and document a custom Android ROM or kernel for one specific device.",
@@ -234,6 +234,40 @@ static LIBRARY: [Template; 6] = [
             task("Verify", "clean-machine", "Test on a clean machine", "Install from the packaged build, not from the development tree."),
             task("Release", "package", "Package and write the changelog", "Record the version, what changed and known limitations."),
             task("Release", "backup-release", "Back up the repository and release", "Confirm the backup can be restored."),
+        ],
+    },
+    Template {
+        id: "podcast-streaming-studio", version: 1, name: "Podcast and streaming studio", category: "Media production",
+        summary: "Plan, set up and test a recording or live-streaming studio from the equipment and software you already have.",
+        prerequisites: &[
+            "Decide whether you will record audio only, video, or stream live, and where the result will be published.",
+            "Choose a quiet room and note how much storage a typical session needs.",
+            "Check the terms of your streaming platform and any licensing needs for music you intend to play.",
+        ],
+        requirements: &[
+            need("computer", HW, 1, "Recording computer", "A computer able to record and, if streaming, encode audio and video at the same time. Check the capture software's current guidance for your resolution.", COMPUTER),
+            need("microphone", HW, 1, "Microphone", "Any microphone that your computer can record from. Test it before relying on it.", &["microphone", "mic", "usb mic", "xlr"]),
+            need("headphones", HW, 1, "Monitoring headphones", "Headphones or monitors to hear the recording without feedback.", &["headphones", "headset", "monitor speakers"]),
+            need("recording-storage", HW, 1, "Recording storage", "Free disk space for raw recordings, with room for backups.", &["ssd", "hdd", "disk", "storage"]),
+            nice("audio-interface", HW, 1, "Audio interface or mixer", "Needed for XLR microphones or multiple inputs.", &["audio interface", "mixer", "xlr"]),
+            nice("camera", HW, 1, "Camera", "A webcam, camera or a phone used as a camera. Verify that the capture software can see it.", &["webcam", "camera", "capture card"]),
+            nice("extra-inputs", HW, 1, "Additional microphones or cameras", "For guests or multiple angles.", &["microphone", "camera"]),
+            need("recording-software", SW, 1, "Recording or streaming software", "OBS Studio or another recorder or streaming application.", &["obs", "audacity", "ardour", "reaper", "recorder"]),
+            need("media-tools", SW, 1, "Media conversion tools", "FFmpeg or an equivalent tool for converting and trimming recordings.", &["ffmpeg", "gstreamer", "handbrake"]),
+            nice("editor", SW, 1, "Audio or video editor", "An editor for cutting and mastering the final recording.", &["audacity", "kdenlive", "davinci", "blender", "editor"]),
+            nice("hardware-encoding", SW, 1, "Hardware video encoding", "Optional GPU encoding for live streaming. Support must be validated with your software; graphics hardware alone does not prove it.", &["nvenc", "vaapi", "quick sync", "hardware encoding"]),
+        ],
+        tasks: &[
+            task("Plan", "define-format", "Define the format", "Audio only, video or live stream, expected length and publishing platform."),
+            task("Plan", "identify-computer", "Identify the computer's capabilities", "Record processor, memory, free storage and graphics hardware."),
+            task("Equipment", "list-audio", "List audio equipment", "Microphones, interface, headphones and cables, with verification status."),
+            task("Equipment", "list-video", "List video equipment", "Cameras, capture devices, lighting and mounts."),
+            task("Software", "confirm-software", "Confirm recording and media software", "Record the versions you intend to use."),
+            task("Software", "configure-audio", "Configure audio inputs and outputs", "Done manually in your own software; DEV-MAN does not change audio settings."),
+            task("Test", "audio-test", "Record an audio test", "Listen for noise, clipping and level problems."),
+            task("Test", "video-test", "Record a video test", "Check focus, framing, lighting and audio sync."),
+            task("Test", "stream-test", "Run a private stream test", "Only if you intend to stream live; check dropped frames and bandwidth."),
+            task("Finish", "final-recording", "Complete a final recording test", "Play it back on a different device and back it up."),
         ],
     },
 ];

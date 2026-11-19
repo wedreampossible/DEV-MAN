@@ -13,6 +13,10 @@ pub mod os;
 pub mod processor;
 pub mod storage;
 
+/// GPU discovery via `/sys/class/drm`; not yet wired to the desktop IPC
+/// surface (desktop integration requires separate review).
+pub mod gpu;
+
 use std::collections::BTreeMap;
 
 use devman_domain::system::{

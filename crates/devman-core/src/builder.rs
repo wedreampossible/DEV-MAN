@@ -222,10 +222,10 @@ mod tests {
     fn library_is_well_formed() {
         use devman_domain::builder::{Field, bounded_text, template_id};
         let library = templates::library();
-        assert_eq!(library.len(), 6);
+        assert_eq!(library.len(), 7);
         let mut ids: Vec<_> = library.iter().map(|t| t.id).collect();
         ids.sort_unstable(); ids.dedup();
-        assert_eq!(ids.len(), 6);
+        assert_eq!(ids.len(), 7);
         let line = |text: &str| !text.is_empty() && text.len() <= 1024 && bounded_text(Field::Capabilities, text).as_deref() == Ok(text);
         let key = |text: &str| template_id(text).is_ok();
         for t in library {
