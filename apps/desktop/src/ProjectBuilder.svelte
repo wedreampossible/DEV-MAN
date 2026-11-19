@@ -1415,22 +1415,29 @@
   }
   .form-row {
     display: flex;
+    flex-wrap: wrap;
     gap: 12px;
     margin-bottom: 10px;
   }
   .field-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    width: 100%;
+    gap: 8px;
   }
-  /* Temporary per-field review control: outlined circle, teal check when selected */
-  .review-circle {
+  /* Review circle: selectors out-rank the generic `.project-form input` rule in app.css */
+  .project-form input.review-circle {
     appearance: none;
     -webkit-appearance: none;
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    order: -1;
     width: 16px;
     height: 16px;
     min-width: 16px;
+    max-width: 16px;
+    min-height: 16px;
+    max-height: 16px;
+    padding: 0;
     margin: 0;
     border: 1px solid #52637a;
     border-radius: 50%;
@@ -1440,7 +1447,7 @@
     place-content: center;
     color-scheme: dark;
   }
-  .review-circle::before {
+  .project-form input.review-circle::before {
     content: '';
     width: 8px;
     height: 8px;
@@ -1449,14 +1456,14 @@
     clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
     background: #65e7cf;
   }
-  .review-circle:checked::before {
+  .project-form input.review-circle:checked::before {
     transform: scale(1);
   }
-  .review-circle:focus-visible {
+  .project-form input.review-circle:focus-visible {
     outline: 2px solid #65e7cf;
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
-  .review-circle:hover {
+  .project-form input.review-circle:hover {
     border-color: #65e7cf;
   }
   .form-row label {
