@@ -8,6 +8,7 @@ fn main() {
             "builder_create_item", "builder_update_item",
             "builder_create_plan", "builder_set_task",
             "builder_set_decision",
+            "get_system_discovery",
         ]),
     )).expect("build desktop permissions");
 }

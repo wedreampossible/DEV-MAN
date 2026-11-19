@@ -243,6 +243,12 @@
           "markdownDescription": "Enables the get_project command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_system_discovery command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-system-discovery",
+          "markdownDescription": "Enables the get_system_discovery command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_system_info command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-system-info",
@@ -331,6 +337,12 @@
           "type": "string",
           "const": "deny-get-project",
           "markdownDescription": "Denies the get_project command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_system_discovery command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-system-discovery",
+          "markdownDescription": "Denies the get_system_discovery command without any pre-configured scope."
         },
         {
           "description": "Denies the get_system_info command without any pre-configured scope.",

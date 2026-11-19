@@ -10,7 +10,7 @@
     "windows": [],
     "withGlobalTauri": true,
     "security": {
-      "capabilities": ["main-projects", "main-devtools", "main-builder"],
+      "capabilities": ["main-projects", "main-devtools", "main-builder", "main-system"],
       "assetProtocol": {
         "enable": false,
         "scope": []

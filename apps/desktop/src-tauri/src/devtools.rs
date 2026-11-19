@@ -1210,7 +1210,8 @@ mod tests {
                 "builder::builder_update_item",
                 "builder::builder_create_plan",
                 "builder::builder_set_task",
-                "builder::builder_set_decision"
+                "builder::builder_set_decision",
+                "system::get_system_discovery"
             ]
         );
 
@@ -1230,11 +1231,21 @@ mod tests {
         for command in [
             "get_system_info", "scan_tools", "preview_install_plan",
             "builder_list_templates", "builder_list_inventory", "builder_list_plans", "builder_get_plan",
-            "builder_create_item", "builder_update_item", "builder_create_plan", "builder_set_task", "builder_set_decision"
+            "builder_create_item", "builder_update_item", "builder_create_plan", "builder_set_task", "builder_set_decision",
+            "get_system_discovery"
         ] {
             assert!(build.contains(&format!("\"{command}\"")));
         }
+        let system = include_str!("../capabilities/main-system.json");
+        assert!(system.contains(r#""permissions": [
+    "allow-get-system-discovery"
+  ]"#));
+        for capability in [system] {
+            assert!(capability.contains(r#""local": true"#) && capability.contains(r#""webviews": ["main"]"#));
+            assert!(!capability.contains("windows") && !capability.contains("remote") && !capability.contains('*'));
+            assert!(!capability.contains("core:") && !capability.contains("shell") && !capability.contains("fs:"));
+        }
         let config = include_str!("../tauri.conf.json");
-        assert!(config.contains(r#""capabilities": ["main-projects", "main-devtools", "main-builder"]"#));
+        assert!(config.contains(r#""capabilities": ["main-projects", "main-devtools", "main-builder", "main-system"]"#));
     }
 }

@@ -24,7 +24,19 @@ Corrected executable: /home/box55/DEV-MAN/10_build/devman/target/release/devman-
 
 Current commands and isolated test setup are documented in README.md and tests/README.md. Never reuse a personal database or another checkout's data for automated tests.
 
-Future: Alpha 1B descriptions/editing; project inventory and universal project builder; Gemini and Codex integration; user-selectable AI models. STEP 44C custom supervisor research remains suspended; R3, R4 and G1-FINAL remain unauthorized.
+Alpha 0.2 Project Builder (committed at HEAD `9210739`): a working Project Builder replaces the placeholder. Users browse and search starter templates (Android ROM/kernel, autonomous boats/rovers, local AI workstations, game development, 3D printing/electronics, custom software), view required hardware and software, create projects from templates, and track persistent task checklists. A persistent component inventory records hardware and software with manufacturer/model, quantity, capabilities, notes and verification status, including unknown/unidentified components. Requirements matching compares project needs against inventory and reports four outcomes: confirmed compatible, possibly compatible (verification required), missing, or known incompatible; compatibility is never auto-confirmed from similar names alone and manual verification is supported. Projects created from templates connect to the existing Projects module. Progress persists across restarts.
+
+Alpha 0.3 System Intelligence (uncommitted on this branch): read-only OS, CPU, memory and storage discovery providers in `crates/devman-domain/src/system.rs` and `crates/devman-core/src/system/`, exposed through exactly one new Tauri IPC command `get_system_discovery`, granted only to the local main webview via `main-system.json`. The System Intelligence dashboard (`apps/desktop/src/SystemIntelligence.svelte`) runs discovery only when the user clicks Discover My System; nothing scans at startup or on navigation. Results are ephemeral: they are not persisted to SQLite or merged into Project Builder inventory, and they are lost when DEV-MAN closes. No root access, shell execution or network scanning is involved. The desktop IPC-surface security test pins the reviewed command set.
+
+AI Collaboration (uncommitted, frontend-only): the former AI Engineering Council preview is renamed AI Collaboration in the sidebar, with the page heading "AI Collaboration Workspace" and a universal subtitle. Eight universal PLANNED capability cards (task planning, research, creation, review, security/privacy, models and providers, shared context, workflow automation) replace the personalized development-team cards; no AI provider or team identity is assigned to a fixed role. No backend, database or provider connections exist for this module.
+
+Navigation (uncommitted, frontend-only): Development Tools ("SDKs, compilers and utilities") and Firmware & Source ("Upstream releases and tracking") are distinct entries again after an accidental duplicate label, and navigation icons are unique.
+
+Alpha 0.3 automated verification: locked offline Rust checks and tests passed; the catalog runner passed (`ok: true`); `pnpm check` reported 0 errors/0 warnings; `pnpm build` succeeded; `git diff --check` was clean. A manual source audit found 21 changed files, no secrets, no machine-specific paths, no database files and no unexpected changes.
+
+Not yet verified: interactive GUI acceptance of the final navigation changes (AI Collaboration Workspace heading, distinct Development Tools and Firmware & Source entries, System Intelligence discovery flow) has not been performed by the implementation agent; it remains WILKO's manual acceptance. Alpha 0.3 must not be treated as fully accepted until that confirmation.
+
+Future: Alpha 1B descriptions/editing; deeper project inventory; Gemini and Codex integration; user-selectable AI models and provider connections. STEP 44C custom supervisor research remains suspended; R3, R4 and G1-FINAL remain unauthorized.
 
 ## Approved future product requirements
 

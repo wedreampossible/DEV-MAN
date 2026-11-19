@@ -1,0 +1,9 @@
+{
+  "identifier": "main-system",
+  "description": "Read-only system discovery for the local main webview only",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": [
+    "allow-get-system-discovery"
+  ]
+}

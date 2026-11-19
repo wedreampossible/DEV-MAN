@@ -1,6 +1,7 @@
 mod builder;
 mod devtools;
 mod projects;
+mod system;
 
 use tauri::{
     WebviewUrl,
@@ -25,7 +26,8 @@ fn main() {
             builder::builder_update_item,
             builder::builder_create_plan,
             builder::builder_set_task,
-            builder::builder_set_decision
+            builder::builder_set_decision,
+            system::get_system_discovery
         ])
         .setup(|app| {
             use tauri::Manager;

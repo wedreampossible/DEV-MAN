@@ -2,7 +2,8 @@
   import DevelopmentTools from './DevelopmentTools.svelte';
   import ProjectBuilder from './ProjectBuilder.svelte';
   import Projects from './Projects.svelte';
-  const modules = [
+  import SystemIntelligence from './SystemIntelligence.svelte';
+  const modules: { name: string; detail: string; icon: string; heading?: string; features: string[] }[] = [
     {
       name: 'Projects',
       detail: 'Project workspace and history',
@@ -43,9 +44,22 @@
       ]
     },
     {
+      name: 'System Intelligence',
+      detail: 'Local system discovery and overview',
+      icon: '04',
+      features: [
+        'Operating system identification',
+        'Processor and memory overview',
+        'Storage device detection',
+        'Installed development tool detection',
+        'Capability evaluation for projects',
+        'Read-only, user-initiated discovery'
+      ]
+    },
+    {
       name: 'Development Tools',
       detail: 'SDKs, compilers and utilities',
-      icon: '04',
+      icon: '05',
       features: [
         'Installed development tools',
         'Programming language toolchains',
@@ -58,7 +72,7 @@
     {
       name: 'Firmware & Source',
       detail: 'Upstream releases and tracking',
-      icon: '05',
+      icon: '06',
       features: [
         'Firmware release catalog',
         'Android ROM and kernel sources',
@@ -69,24 +83,25 @@
       ]
     },
     {
-      name: 'AI Engineering Council',
-      detail: 'Providers and shared context',
-      icon: '06',
+      name: 'AI Collaboration',
+      detail: 'Organize AI assistants, assign roles, share project context, and coordinate work across models and providers.',
+      heading: 'AI Collaboration Workspace',
+      icon: '07',
       features: [
-        'SAM development coordination',
-        'WILKO AI integration review',
-        'LUMO security review',
-        'GEMINI systems integration',
-        'Local Codex implementation',
-        'Shared project memory and handoffs',
-        'Local AI model integration',
-        'Provider selection and connection status'
+        'Task Planning & Coordination',
+        'Research & Knowledge',
+        'Creation & Implementation',
+        'Review & Quality Assurance',
+        'Security & Privacy',
+        'AI Models & Providers',
+        'Shared Context & Handoffs',
+        'Workflow Automation'
       ]
     },
     {
       name: 'Jobs & Approvals',
       detail: 'Controlled execution workflows',
-      icon: '07',
+      icon: '08',
       features: [
         'Pending and completed jobs',
         'Execution plans and permissions',
@@ -99,7 +114,7 @@
     {
       name: 'Evidence & Backups',
       detail: 'Tests, records and recovery',
-      icon: '08',
+      icon: '09',
       features: [
         'Build and test reports',
         'Security review records',
@@ -168,6 +183,8 @@
       <ProjectBuilder />
     {:else if active === 'Development Tools'}
       <DevelopmentTools />
+    {:else if active === 'System Intelligence'}
+      <SystemIntelligence />
     {:else if active === 'Overview'}
       <section class="hero">
         <div class="eyebrow">UNIVERSAL DEVELOPMENT MANAGER</div>
@@ -222,7 +239,7 @@
         <div class="eyebrow">
           MODULE {selected.icon} / PREVIEW
         </div>
-        <h1>{selected.name}</h1>
+        <h1>{selected.heading ?? selected.name}</h1>
         <p>{selected.detail}</p>
         <div class="badge">PLANNED FUNCTIONALITY</div>
       </section>
