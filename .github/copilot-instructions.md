@@ -2,9 +2,9 @@
 
 ## Engineering leadership
 
-- GitHub Copilot Pro is the sole designated coding and implementation agent.
-  SAM coordinates requirements, prompts, and engineering reviews within
-  WILKO's authorized scope.
+- **Muse** is the primary local coding agent, coordinating with **Google
+  Antigravity** and **GitHub Copilot CLI** within WILKO's authorized scope.
+  SAM coordinates requirements, prompts, and engineering reviews.
 - Gemini advises on architecture; LUMO provides security reviews; WILKO AI
   reviews integration when their expertise is needed, not automatically for
   every routine change.
@@ -13,14 +13,16 @@
 
 ## Development workflow
 
-- Work in isolated worktrees on feature branches; preserve `main` and the
-  owner's primary checkout.
+- Work on `devman/interactive-desktop` (the active tracked working branch for
+  this checkout) or isolated feature worktrees branched from it; do not
+  replace it with `main` or another repository's default branch.
 - Deliver usable, testable milestones. Complete ordinary non-destructive edits
   already within the approved scope without repeated approval requests.
-- Never push directly to main, even when GitHub permits it. All changes to main
-  must arrive through reviewed pull requests and require WILKO's approval. The
-  current private repository does not have enforced branch protection; these
-  instructions are procedural safeguards, not server-enforced restrictions.
+- Never push directly to `main`, even when GitHub permits it; any promotion to
+  `main` must arrive through reviewed pull requests with WILKO's explicit
+  approval. `DEV-MAN` is a **Public** repository without enforced branch
+  protection, so these instructions act as procedural safeguards and require
+  strict zero-secret, zero-credential hygiene on every commit and push.
 - Run appropriate tests within the approved scope before proposing changes.
   Maintain relevant documentation and change summaries.
 - Commit only approved changes and prepare pull requests for review when
@@ -92,3 +94,20 @@ components, proposed changes, tests, security considerations, migration
 considerations, documentation updates, verification results, and remaining limitations.
 Keep routine reports concise. Report tests that were not run; never claim
 tests passed unless they were actually executed.
+
+## Repository synchronization
+
+- **Muse** is the primary local coding agent, coordinating with **Google
+  Antigravity** and **GitHub Copilot CLI** within WILKO's authorized scope.
+- This is a **Public** repository under `@wedreampossible` using its HTTPS
+  GitHub remote with authentication managed by `gh`. Maintain strict
+  zero-secret, zero-credential hygiene (never commit tokens, keys, `.env`
+  files, SQLite databases, or local credentials).
+- Preserve this checkout's branch workflow: work on
+  `devman/interactive-desktop`; do not replace it with `main` or another
+  repository's default branch.
+- Muse (`muse-bin-1.4.28-R10562.1`) runs alongside
+  `devman-drive-backup.service` with `rclone` against Google Drive from
+  `~/DEV-MAN`. Do not create transient temporary files inside tracked
+  directories, and do not run overlapping Git index operations while an
+  `rclone` copy or check cycle is active.

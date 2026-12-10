@@ -13,3 +13,10 @@ Local engineering workspace for software, hardware, projects, tools and AI colla
 - WILKO and SAM approved bounded Alpha 1A frontend checks/build, locked offline desktop build, and isolated local testing on 2026-11-16, accepting the recorded ADV-3 residual risk. Reuse pinned local dependencies; no downloads or upgrades. Any necessary local installation must be frozen, offline and disable lifecycle scripts. Rust checks/builds use --locked --offline.
 - STEP 44C is suspended. Do not resume it or add bespoke tracing/cgroup infrastructure.
 - Future: project inventory, universal project builder, Gemini and Codex integration, and user-selectable AI models.
+
+## Multi-agent coordination & repository synchronization
+
+- **Muse** is the primary local coding agent, coordinating with **Google Antigravity** and **GitHub Copilot CLI** within WILKO's authorized scope.
+- This is a **Public** repository under `@wedreampossible` using its HTTPS GitHub remote with authentication managed by `gh`. Maintain strict zero-secret, zero-credential hygiene (never commit tokens, keys, `.env` files, SQLite databases, or local credentials).
+- Preserve this checkout's branch workflow: work on `devman/interactive-desktop`; do not replace it with `main` or another repository's default branch.
+- Muse (`muse-bin-1.4.28-R10562.1`) runs alongside `devman-drive-backup.service` with `rclone` against Google Drive from `~/DEV-MAN`. Do not create transient temporary files inside tracked directories, and do not run overlapping Git index operations while an `rclone` copy or check cycle is active.
