@@ -1,0 +1,23 @@
+.stock-panel { margin: 20px 0; padding: 16px; border: 1px solid #33465a; border-radius: 8px; background: #121c27; }
+.stock-heading, .stock-actions, .stock-panel form { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; }
+.stock-heading { align-items: center; }
+.stock-heading :is(h2,h3) { margin: 0; }
+.stock-heading button { margin-inline-start: auto; }
+.stock-panel .chip { background: #193934; color: #85e6cf; border-radius: 4px; padding: 3px 8px; font-size: 12px; }
+.stock-panel label { display: grid; gap: 4px; color: #c0cbd9; font-size: 13px; min-width: 0; }
+.stock-panel :is(input,select,button) { color: #dce9ed; background: #172536; border: 1px solid #465b70; border-radius: 5px; font: inherit; padding: 8px; }
+.stock-panel input { width: 7em; }
+.stock-panel select { max-width: 100%; }
+.stock-panel button { color: #81e9d3; background: #183735; border-color: #35635d; cursor: pointer; }
+.stock-panel button.subtle { color: #c5d4e2; background: #1a2837; border-color: #3f5265; }
+.stock-panel button:disabled { opacity: .55; cursor: default; }
+.stock-panel .quantities, .stock-panel small { color: #acb8c8; }
+.stock-panel .stock-rows { list-style: none; margin: 14px 0; padding: 0; }
+.stock-panel .stock-rows li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid #2e4051; }
+.stock-panel .stock-rows strong { overflow-wrap: anywhere; }
+.stock-panel { background: #17232d; border-color: #344650; }
+.stock-panel h4 { font-size: 1rem; margin: 1.2rem 0 .2rem; }
+.stock-panel form + button.subtle { margin-top: .75rem; }
+.stock-panel button { background: #1c3b35; border-color: #3b695b; color: #9ce9ce; }
+.stock-panel :is(input,select) { background: #111820; }
+.stock-panel :is(input,select,button):focus-visible { outline: 2px solid #80e5c2; outline-offset: 2px; }

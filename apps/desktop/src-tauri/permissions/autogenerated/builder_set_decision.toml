@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-builder-set-decision"
+description = "Enables the builder_set_decision command without any pre-configured scope."
+commands.allow = ["builder_set_decision"]
+
+[[permission]]
+identifier = "deny-builder-set-decision"
+description = "Denies the builder_set_decision command without any pre-configured scope."
+commands.deny = ["builder_set_decision"]

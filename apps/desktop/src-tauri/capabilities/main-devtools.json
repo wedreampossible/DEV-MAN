@@ -1,0 +1,7 @@
+{
+  "identifier": "main-devtools",
+  "description": "Read-only development-tool inventory and install-plan preview for the local main webview only",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": ["allow-get-system-info", "allow-scan-tools", "allow-preview-install-plan"]
+}

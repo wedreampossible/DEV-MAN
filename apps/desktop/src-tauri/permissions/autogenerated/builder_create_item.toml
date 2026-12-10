@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-builder-create-item"
+description = "Enables the builder_create_item command without any pre-configured scope."
+commands.allow = ["builder_create_item"]
+
+[[permission]]
+identifier = "deny-builder-create-item"
+description = "Denies the builder_create_item command without any pre-configured scope."
+commands.deny = ["builder_create_item"]

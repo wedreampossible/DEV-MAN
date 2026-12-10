@@ -1,0 +1,22 @@
+{
+  "identifier": "main-builder",
+  "description": "Project builder templates, inventory, and plans for the local main webview only",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": [
+    "allow-builder-list-templates",
+    "allow-builder-list-inventory",
+    "allow-builder-list-plans",
+    "allow-builder-get-plan",
+    "allow-builder-create-item",
+    "allow-builder-update-item",
+    "allow-builder-create-plan",
+    "allow-builder-set-task",
+    "allow-builder-set-decision",
+    "allow-builder-get-parts",
+    "allow-builder-set-part",
+    "allow-builder-finish-build",
+    "allow-builder-list-restock",
+    "allow-builder-receive-part"
+  ]
+}

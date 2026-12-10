@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-builder-list-inventory"
+description = "Enables the builder_list_inventory command without any pre-configured scope."
+commands.allow = ["builder_list_inventory"]
+
+[[permission]]
+identifier = "deny-builder-list-inventory"
+description = "Denies the builder_list_inventory command without any pre-configured scope."
+commands.deny = ["builder_list_inventory"]

@@ -1,0 +1,17 @@
+[
+  {"id":"lumo","name":"Proton Lumo","account":"Sign in with your Proton account in Lumo. Use Lumo Desktop to connect DEV-MAN.","chat":"https://lumo.proton.me/","client":"Lumo Desktop","setup":"https://proton.me/lumo/download"},
+  {"id":"gemini","name":"Google Gemini","account":"Use your Google account in Gemini. For the project terminal, choose Google sign-in in Antigravity.","chat":"https://gemini.google.com/app","client":"Google Antigravity","setup":"https://antigravity.google/docs/cli/tutorial/"},
+  {"id":"codex","name":"ChatGPT","account":"Use the ChatGPT account associated with your plan in ChatGPT or Codex.","chat":"https://chatgpt.com/","client":"Codex","setup":"https://developers.openai.com/codex/cli/"},
+  {"id":"grok","name":"Grok","account":"Sign in to Grok with the account that holds your plan. Grok Build handles its own authorization.","chat":"https://grok.com/","client":"Grok Build","setup":"https://x.ai/build"},
+  {"id":"duck","name":"Duck.ai","account":"Start a private chat. For a paid plan, open Duck.ai settings and choose “I Have a Subscription”.","chat":"https://duck.ai/"},
+  {"id":"claude","name":"Claude","account":"Sign in to Claude with your Anthropic account. Choose your Claude subscription when Claude Code prompts you.","chat":"https://claude.ai/","client":"Claude Code","setup":"https://code.claude.com/docs/en/setup"},
+  {"id":"github","name":"GitHub Copilot","account":"Sign in with GitHub. In Copilot CLI, use /login to authorize your account in your browser or by device code.","chat":"https://github.com/copilot","client":"GitHub Copilot CLI","setup":"https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli"},
+  {"id":"microsoft","name":"Microsoft Copilot","account":"Use the account linked to your Copilot plan on Microsoft’s sign-in page.","chat":"https://copilot.microsoft.com/"},
+  {"id":"perplexity","name":"Perplexity","account":"Use the sign-in method linked to your existing Perplexity account.","chat":"https://www.perplexity.ai/"},
+  {"id":"mistral","name":"Mistral Vibe","account":"Use your Mistral account in Vibe. Follow Mistral’s setup for its optional code client.","chat":"https://chat.mistral.ai/","client":"Mistral Vibe Code","setup":"https://docs.mistral.ai/vibe/code/overview"},
+  {"id":"deepseek","name":"DeepSeek","account":"Sign in on DeepSeek’s own chat page.","chat":"https://chat.deepseek.com/"},
+  {"id":"meta","name":"Meta AI · Muse Code","account":"Chat in Meta AI. For programming, Muse Code opens Meta’s own sign-in flow and uses your Muse plan or Model API billing.","chat":"https://www.meta.ai/","client":"Muse Code","setup":"https://dev.meta.ai/docs/muse-code"},
+  {"id":"qwen","name":"Qwen","account":"Use your Qwen account in Qwen Studio. Qwen Code manages its own authentication.","chat":"https://chat.qwen.ai/","client":"Qwen Code","setup":"https://github.com/QwenLM/qwen-code"},
+  {"id":"kimi","name":"Kimi","account":"Sign in on Kimi. Its optional coding client has a separate account setup.","chat":"https://www.kimi.com/","client":"Kimi Code CLI","setup":"https://moonshotai.github.io/kimi-cli/"},
+  {"id":"poe","name":"Poe","account":"Use the account linked to your Poe subscription.","chat":"https://poe.com/"}
+]

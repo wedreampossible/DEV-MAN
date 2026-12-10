@@ -1,7 +1,7 @@
 {
   "productName": "DEV-MAN",
   "version": "0.1.0",
-  "identifier": "com.wilko.devman",
+  "identifier": "app.devman.studio",
   "build": {
     "beforeBuildCommand": "pnpm run build",
     "frontendDist": "../dist"
@@ -10,7 +10,7 @@
     "windows": [],
     "withGlobalTauri": true,
     "security": {
-      "capabilities": ["main-projects"],
+      "capabilities": ["main-projects", "main-devtools", "main-builder", "main-system", "main-ai", "main-source", "main-npu", "provider-session"],
       "assetProtocol": {
         "enable": false,
         "scope": []
