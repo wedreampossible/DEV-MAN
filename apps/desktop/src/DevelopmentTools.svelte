@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import LumoInstall from './LumoInstall.svelte';
   import { itemAdminRequirement, planAdminRequirement } from './planRequirements';
   type Command = 'get_system_info' | 'scan_tools' | 'preview_install_plan';
   type System = { id: string; version_id: string; pretty_name: string; architecture: string; debian_family: boolean; supported_target: boolean };
@@ -71,137 +72,132 @@
   // Any selection change invalidates an existing or in-flight preview.
   function selectionChanged() { planGeneration++; plan = null; planError = ''; }
   onMount(() => { void load(); });
+  let query = $state('');
+  let filter = $state('all');
+  let shown = $derived(scan?.tools.filter(tool =>
+    (filter === 'all' || (filter === 'installed') === tool.installed) &&
+    (tool.name + ' ' + tool.description).toLowerCase().includes(query.trim().toLowerCase())
+  ) ?? []);
 </script>
 
-<section class="hero">
-  <div class="eyebrow">MODULE 04 / READ-ONLY</div>
-  <h1>Development Tools</h1>
-  <p>See which programming tools are installed on this computer and preview what a selection would need.</p>
-  <div class="badge">DETECTION ONLY · NOTHING IS INSTALLED</div>
+<section class="tools">
+  <header>
+    <h1>Development Tools</h1>
+    <p>Find the software already on your computer and plan what your project needs next.</p>
+  </header>
+
+  <LumoInstall />
+
+  <section class="panel">
+    <div class="bar"><h2>This computer</h2><button onclick={load} disabled={loading || planning}>{loading ? 'Checking…' : 'Check tools again'}</button></div>
+    {#if loading && !scan}<p role="status">Looking for supported tools…</p>{/if}
+    {#if error}<p class="problem" role="alert">{error}</p>{/if}
+    {#if scan}
+      <p class="found"><strong>{installedCount}</strong> of {scan.tools.length} tools found</p>
+      <p>{scan.system.pretty_name || scan.system.id || 'Unknown system'} · {scan.system.architecture || 'Unknown architecture'}</p>
+      <details><summary>About this check</summary><p>DEV-MAN checks trusted program locations on this computer. Tools installed elsewhere may be missing from the results.</p>
+        <p>{scan.system.supported_target ? 'Installation previews cover Ubuntu and Debian on x86-64.' : 'Tool detection is available. Installation previews may be limited on this computer.'}</p>
+      </details>
+    {/if}
+  </section>
+
+  {#if scan}
+    <section class="panel">
+      <div class="bar"><h2>Choose tools for your project</h2><span>{components.length + profiles.length} selected</span></div>
+      <p>Choose a group to plan a complete setup, or select individual tools below.</p>
+      <div class="profiles">
+        {#each scan.profiles as profile (profile.key)}
+          <div class="profile">
+            <label><input type="checkbox" value={profile.key} bind:group={profiles} onchange={selectionChanged} /><strong>{profile.name}</strong></label>
+            <p>{profile.description}</p>
+            <details><summary>Included tools</summary>
+              <p>{profile.components.map(k => names[k] ?? k).join(', ') || 'No individual tools listed.'}</p>
+              {#if profile.limitation}<p>{profile.limitation}</p>{/if}
+            </details>
+          </div>
+        {/each}
+      </div>
+      <details class="individual">
+        <summary><strong>Individual tools</strong> <span>{scan.tools.length}</span></summary>
+        <div class="filters">
+          <label>Find a tool<input type="search" bind:value={query} placeholder="Tool name or purpose" /></label>
+          <label>Show<select bind:value={filter}><option value="all">All tools</option><option value="installed">Installed</option><option value="missing">Undetected</option></select></label>
+        </div>
+        {#each shown as tool (tool.key)}
+          <div class="tool">
+            <div class="bar"><label><input type="checkbox" value={tool.key} bind:group={components} onchange={selectionChanged} /><strong>{tool.name}</strong></label>
+              <span class:installed={tool.installed}>{tool.installed ? 'Installed' : 'Undetected'}</span></div>
+            <p>{tool.description}</p>
+            <details><summary>Version and location</summary>
+              {#if tool.installed}<p>Version · {tool.version ?? 'Unknown'}{tool.pinned_version ? ' · Project version ' + tool.pinned_version : ''}</p>{/if}
+              {#if tool.path}<code>{tool.path}</code>{/if}
+              {#if tool.note}<p>{tool.note}</p>{/if}
+              <p>Source · {tool.install_source}</p>
+              {#if tool.requires.length}<p>Requires {tool.requires.map(k => names[k] ?? k).join(', ')}</p>{/if}
+            </details>
+          </div>
+        {:else}<p>No tools match these filters.</p>{/each}
+      </details>
+    </section>
+
+    <section class="panel preview">
+      <div class="bar"><h2>Installation preview</h2>
+        <button class="primary" onclick={preview} disabled={nothingSelected || planning || loading}>{planning ? 'Preparing preview…' : 'Preview plan'}</button>
+      </div>
+      {#if planError}<p class="problem" role="alert">{planError}</p>{/if}
+      {#if plan}
+        <p role="status">{plan.items.filter(x => x.state === 'candidate').length} to install · {plan.items.filter(x => x.state === 'already_installed').length} already installed · {plan.unavailable.length} unavailable</p>
+        <dl>
+          <dt>Administrator access</dt><dd>{planAdminRequirement(plan.requires_admin, plan.items)}</dd>
+          <dt>Internet access</dt><dd>{plan.requires_internet ? 'Required' : 'Optional for this selection'}</dd>
+          <dt>Offline availability</dt><dd>Unverified</dd>
+        </dl>
+        {#each plan.items as item (item.key)}
+          <details class="plan-line"><summary><strong>{item.name}</strong> · {item.state === 'candidate' ? 'Installation candidate' : 'Already installed'}</summary>
+            <p>{item.reasons.join(' · ')}</p>
+            {#if item.state === 'candidate'}
+              <p>{item.install_method} · {item.packages.join(', ')}</p><p>{itemAdminRequirement(item)} · {item.requires_internet ? 'Internet required' : 'Works without internet'}</p>
+            {/if}
+          </details>
+        {/each}
+        {#each plan.unavailable as item}<div class="plan-line"><strong>{item.name}</strong> · Unavailable<p>{item.reason}</p></div>{/each}
+        <details><summary>Planning notes</summary><ul><li>{plan.execution_note}</li>{#each plan.notes as note}<li>{note}</li>{/each}</ul></details>
+      {:else}
+        <p>{nothingSelected ? 'Select at least one group or tool above to preview the required packages.' : 'Review packages, prerequisites, and access requirements before installing tools yourself.'}</p>
+      {/if}
+    </section>
+  {/if}
 </section>
 
-<div class="project-actions">
-  <h2 class="heading">This computer</h2>
-  <button type="button" disabled={loading || planning} onclick={() => load()}>{loading ? 'Scanning…' : 'Rescan'}</button>
-</div>
-{#if error}<p class="project-error" role="alert">{error}</p>{/if}
-<div aria-live="polite" aria-busy={loading}>
-  {#if loading && !scan}<p>Detecting installed tools…</p>
-  {:else if scan}
-    <article>
-      <dl>
-        <dt>Operating system</dt><dd>{scan.system.pretty_name || scan.system.id || 'Unknown'}</dd>
-        <dt>Architecture</dt><dd>{scan.system.architecture}</dd>
-        <dt>Installation planning</dt>
-        <dd>{scan.system.supported_target ? 'Supported target (Ubuntu/Debian family, x86-64)' : 'Not supported on this system yet; detection still works'}</dd>
-        <dt>Tools found</dt><dd>{installedCount} of {scan.tools.length}</dd>
-      </dl>
-    </article>
-
-    <h2 class="heading">Installed tools</h2>
-    <p>Tick the tools or profiles you want to plan for. Ticking an installed tool is allowed; the preview will show it as already installed.</p>
-    <p>Only trusted locations are checked. A tool not detected may be absent or installed in a location excluded for safety.</p>
-    <section class="modules" aria-label="Development tools">
-      {#each scan.tools as tool (tool.key)}
-        <article class="feature-card tool-card" class:tool-missing={!tool.installed}>
-          <label class="tool-select">
-            <input type="checkbox" bind:group={components} value={tool.key} onchange={selectionChanged} />
-            <span class="module-title">
-              <strong>{tool.name}</strong>
-              <span class:tool-ok={tool.installed}>{tool.installed ? 'INSTALLED' : 'NOT DETECTED'}</span>
-            </span>
-          </label>
-          <p>{tool.description}</p>
-          <p>
-            {#if tool.installed}
-              Version: <strong>{tool.version ?? 'unknown'}</strong>
-              {#if tool.matches_pin === false}<span class="tool-warn"> · DEV-MAN pins {tool.pinned_version}</span>{/if}
-              {#if tool.matches_pin === true}<span> · matches DEV-MAN pin</span>{/if}
-            {:else}
-              Not found in trusted locations.
-            {/if}
-          </p>
-          {#if tool.path}<p class="project-id">{tool.path}</p>{/if}
-          {#if tool.note}<p class="tool-warn">{tool.note}</p>{/if}
-          <p>
-            <small>Planned source: {tool.install_source}{tool.requires.length ? ` · needs ${tool.requires.map(k => names[k] ?? k).join(', ')}` : ''}</small>
-          </p>
-        </article>
-      {/each}
-    </section>
-
-    <h2 class="heading">Profiles</h2>
-    <section class="modules" aria-label="Installation profiles">
-      {#each scan.profiles as profile (profile.key)}
-        <article class="feature-card tool-card">
-          <label class="tool-select">
-            <input type="checkbox" bind:group={profiles} value={profile.key} onchange={selectionChanged} />
-            <span class="module-title"><strong>{profile.name}</strong></span>
-          </label>
-          <p>{profile.description}</p>
-          {#if profile.components.length}<p><small>Includes {profile.components.map(k => names[k] ?? k).join(', ')}</small></p>{/if}
-          {#if profile.limitation}<p class="tool-warn">{profile.limitation}</p>{/if}
-        </article>
-      {/each}
-    </section>
-
-    <div class="project-actions">
-      <h2 class="heading">Installation preview</h2>
-      <button type="button" disabled={nothingSelected || planning || loading} onclick={() => preview()}>
-        {planning ? 'Building preview…' : 'Preview plan'}
-      </button>
-    </div>
-    <article class="notice">
-      <strong>Installation is not available</strong>
-      <p>DEV-MAN has no installation engine yet. This preview changes nothing on your computer and runs no installer.</p>
-    </article>
-    {#if planError}<p class="project-error" role="alert">{planError}</p>{/if}
-    <div aria-live="polite" aria-busy={planning}>
-      {#if plan}
-        <article>
-          <dl>
-            <dt>Administrator authorization</dt><dd>{planAdminRequirement(plan.requires_admin, plan.items)}</dd>
-            <dt>Internet</dt><dd>{plan.requires_internet ? 'Would be required' : 'Not required by this selection'}</dd>
-            <dt>Offline availability</dt><dd>Not verified</dd>
-          </dl>
-        </article>
-        {#each [['candidate', 'Not detected (installation candidates)'], ['already_installed', 'Already installed']] as [state, title]}
-          {@const rows = plan.items.filter(item => item.state === state)}
-          {#if rows.length}
-            <h2 class="heading">{title}</h2>
-            <section class="modules">
-              {#each rows as item (item.key)}
-                <article class="feature-card">
-                  <div class="module-title"><strong>{item.name}</strong><span>{item.state === 'candidate' ? 'CANDIDATE' : 'INSTALLED'}</span></div>
-                  <p>{item.reasons.join(' · ')}</p>
-                  {#if item.state === 'candidate'}
-                    <p><small>
-                      {item.install_method} → {item.packages.join(', ')}
-                      · {itemAdminRequirement(item)}
-                      · {item.requires_internet ? 'internet required' : 'no internet required'} · offline availability not verified
-                    </small></p>
-                  {/if}
-                </article>
-              {/each}
-            </section>
-          {/if}
-        {/each}
-        {#if plan.unavailable.length}
-          <h2 class="heading">Unavailable</h2>
-          <section class="modules">
-            {#each plan.unavailable as item}
-              <article class="feature-card"><div class="module-title"><strong>{item.name}</strong><span>UNAVAILABLE</span></div><p>{item.reason}</p></article>
-            {/each}
-          </section>
-        {/if}
-        <h2 class="heading">Notes</h2>
-        <ul>
-          <li>{plan.execution_note}</li>
-          {#each plan.notes as note}<li>{note}</li>{/each}
-        </ul>
-      {:else if !planError}
-        <p>Select tools or profiles, then choose Preview plan.</p>
-      {/if}
-    </div>
-  {/if}
-</div>
+<style>
+  .tools > header { display: block; color: #e6eef6; font-size: 1rem; letter-spacing: normal; }
+  .tools { display: grid; gap: 16px; max-width: 78rem; }
+  header h1 { margin: 0; font-size: clamp(2rem, 4vw, 3.3rem); letter-spacing: -.045em; }
+  p, li, dd { color: #c3cedc; line-height: 1.55; }
+  .panel { padding: clamp(16px, 2vw, 25px); border: 1px solid #354454; background: #151e2b; border-radius: 15px; }
+  h2 { margin: 0; font-size: 1.2rem; }
+  .bar, .filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  .bar>span, summary span { color: #b6c2d1; font-size: .88rem; }
+  .bar>span.installed { color: #9ae7d1; }
+  .found { color: #dbe8ee; margin: .8rem 0 0; }
+  .found strong { color: #a4ecd8; font-size: 2rem; font-weight: 600; }
+  button, select, input[type=search] { font: inherit; padding: 8px 12px; border-radius: 7px; border: 1px solid #506274; background: #0d1723; color: #e2eaf4; }
+  button { cursor: pointer; }
+  button.primary { background: #94e8d6; color: #0b2420; border-color: #94e8d6; font-weight: 650; }
+  button:disabled { opacity: .6; }
+  .profiles { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 12px; }
+  .profile { background: #101923; border: 1px solid #344452; padding: 14px; border-radius: 10px; }
+  label { display: flex; gap: 8px; align-items: baseline; }
+  input[type=checkbox] { accent-color: #91e7cf; }
+  details { margin-top: .75rem; overflow-wrap: anywhere; }
+  summary { cursor: pointer; color: #c6d5e2; }
+  .individual { margin-top: 16px; }
+  .filters { justify-content: start; margin: 1rem 0; }
+  .filters label { display: grid; gap: 5px; font-size: .9rem; }
+  .tool,.plan-line { padding: 12px 0; border-top: 1px solid #344151; }
+  .tool p,.profile p { font-size: .92rem; margin: .4rem 0; }
+  .preview { border-left: 4px solid #b7a6ec; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; }
+  dd { margin: 0; }
+  .problem { color: #ffc5ba; }
+</style>

@@ -1,20 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  type Project = { id: string; name: string; status: string; created_utc_us: number };
-  type Command = 'create_project' | 'list_projects' | 'get_project';
-  // Official Tauri global API, enabled by withGlobalTauri; no new JS dependency.
-  function invoke<T>(command: Command, request: object): Promise<T> {
-    const api = (window as Window & { __TAURI__?: { core: { invoke: <R>(command: string, args: object) => Promise<R> } } }).__TAURI__;
-    if (!api) return Promise.reject({ code: 'unavailable', message: 'Open DEV-MAN in the desktop application to use projects.' });
-    return api.core.invoke<T>(command, { request });
-  }
-  function message(error: unknown): string {
-    if (typeof error === 'object' && error !== null && 'message' in error) {
-      const e = error as { code?: string; message: unknown };
-      return `${e.code ? `${e.code}: ` : ''}${String(e.message)}`;
-    }
-    return String(error);
-  }
+  import { invokeProject as invoke, type Project } from './projectCatalog';
+  import { message } from './builderClient';
+  let { initialName = '', initialId = '', focusName = false, onAssist }: {
+    initialName?: string; initialId?: string; focusName?: boolean; onAssist:(name:string)=>void
+  } = $props();
+  let nameInput: HTMLInputElement;
   const pageSize = 20;
   let name = $state('');
   let projects = $state<Project[]>([]);
@@ -73,19 +64,41 @@
     finally { creating = false; }
   }
   function time(micros: number) { return new Date(micros / 1000).toLocaleString(); }
-  onMount(() => { void load(); });
+  onMount(() => {
+    name = initialName;
+    void load();
+    if (initialId) void select(initialId);
+    if (focusName) requestAnimationFrame(() => nameInput?.focus());
+  });
 </script>
 
-<section class="hero">
-  <div class="eyebrow">MODULE 01 / ALPHA 1A</div>
-  <h1>Projects</h1>
-  <p>Create a project and keep its place in your local engineering workspace.</p>
+{#snippet projectDetail()}
+{#if selected || detailLoading || detailError}
+<section aria-live="polite" aria-busy={detailLoading}>
+  <h2 class="heading">Project details</h2>
+  {#if detailLoading}<p>Loading project…</p>
+  {:else if detailError}<p class="project-error" role="alert">{detailError}</p>
+  {:else if selected}
+    <article>
+      <h2>{selected.name}</h2>
+      <button class="primary" onclick={() => onAssist(selected!.name)}>Plan with an assistant</button>
+      <details><summary>Project record</summary><dl><dt>ID</dt><dd class="project-id">{selected.id}</dd><dt>Status</dt><dd>Planned</dd><dt>Creation time</dt><dd>{time(selected.created_utc_us)}</dd></dl></details>
+    </article>
+  {/if}
 </section>
+{/if}
+{/snippet}
+
+<section class="hero">
+  <h1>Projects</h1>
+  <p>Create a project on this computer or open an existing one to plan your next step.</p>
+</section>
+{#if initialId}{@render projectDetail()}{/if}
 <article>
   <form onsubmit={create} class="project-form">
-    <label for="project-name">Project name <small>(up to 128 UTF-8 bytes)</small></label>
+    <label for="project-name">Project name</label>
     <div class="project-actions">
-      <input id="project-name" bind:value={name} maxlength="128" required placeholder="My next project" disabled={creating || !!error} />
+      <input id="project-name" bind:this={nameInput} bind:value={name} maxlength="128" required placeholder="My next project" disabled={creating || !!error} />
       <button type="submit" disabled={creating || loading || !!error || nameBytes === 0 || nameBytes > 128}>
         {creating ? 'Creating…' : 'Create Project'}
       </button>
@@ -107,26 +120,17 @@
       {#each projects as project (project.id)}
         <button type="button" class="module-card" class:project-selected={selectedId === project.id} aria-pressed={selectedId === project.id} onclick={() => select(project.id)}>
           <div class="module-title"><strong>{project.name}</strong><span>Planned</span></div>
-          <p class="project-id">{project.id}</p>
           <p>Created {time(project.created_utc_us)}</p>
         </button>
       {/each}
     </section>
   {/if}
 </div>
+{#if canNext || cursors.length > 1}
 <nav class="project-actions" aria-label="Project pages">
   <button type="button" disabled={loading || creating || cursors.length === 1} onclick={() => load(cursors.slice(0, -1))}>Previous</button>
   <span>Page {cursors.length}</span>
   <button type="button" disabled={loading || creating || !canNext || !!error} onclick={() => load([...cursors, projects[projects.length - 1].id])}>Next</button>
 </nav>
-<section aria-live="polite" aria-busy={detailLoading}>
-  <h2 class="heading">Project details</h2>
-  {#if detailLoading}<p>Loading project…</p>
-  {:else if detailError}<p class="project-error" role="alert">{detailError}</p>
-  {:else if selected}
-    <article>
-      <h2>{selected.name}</h2>
-      <dl><dt>ID</dt><dd class="project-id">{selected.id}</dd><dt>Status</dt><dd>Planned</dd><dt>Creation time</dt><dd>{time(selected.created_utc_us)}</dd></dl>
-    </article>
-  {:else}<p>Select a project to view its details.</p>{/if}
-</section>
+{/if}
+{#if !initialId}{@render projectDetail()}{/if}

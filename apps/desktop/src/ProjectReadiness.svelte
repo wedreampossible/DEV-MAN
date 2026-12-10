@@ -1,12 +1,12 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  let { onBuild }: { onBuild?: () => void } = $props();
   import {
     type DiscProvider,
     type ScannedTool,
     type InventoryItem,
     type Evidence,
-    type Result,
-    type ActionItem,
-    type ValidationProcedure,
+    type Assessment,
     RULES,
     assess,
     summarize,
@@ -135,8 +135,10 @@
   let loadingPlan = $state(false);
   let updatingTaskId = $state<number | null>(null);
 
-  let showEvidenceDetails = $state(false);
-  let showValidationProcedures = $state(false);
+  let loadingPlans = $state(true);
+  let plansError = $state('');
+  let planError = $state('');
+  let planGeneration = 0;
   let selectedCategoryFilter = $state<string>('ALL');
 
   // Selected template
@@ -156,7 +158,7 @@
   const combinedEvidence = $derived<Evidence[]>([
     ...(discoveryReport ? discoveryEvidence(discoveryReport.providers) : []),
     ...(toolScan ? toolEvidence(toolScan.tools) : []),
-    ...inventoryEvidence(inventory)
+    ...inventoryEvidence(activeInventory.filter(item => item.quantity > 0))
   ]);
 
   // Evaluated requirements
@@ -168,7 +170,7 @@
 
       // Find matching inventory items for this requirement
       const matchingInventory = inventory.filter(i => {
-        if (i.retired) return false;
+        if (i.retired || i.kind !== req.kind || i.quantity < 1) return false;
         const hay = `${i.name} ${i.model} ${i.capabilities} ${i.notes}`.toLowerCase();
         return req.keywords.some(kw => hay.includes(kw.toLowerCase()));
       });
@@ -194,23 +196,13 @@
 
       const validationProcedure = getValidationProcedure(req.key);
 
-      // System evidence matching
-      const matchingSystemEvidence = result.sources.filter(s => !s.startsWith('Inventory:'));
-      const matchingInventoryEvidence = result.sources.filter(s => s.startsWith('Inventory:'));
-
-      // Recommended next action
-      const nextAction = actionItem.title;
-
       return {
         req,
         essential: !req.optional,
         result,
         matchingInventory,
-        matchingSystemEvidence,
-        matchingInventoryEvidence,
         actionItem,
         validationProcedure,
-        nextAction,
         manualStatus: manualPlanReq?.status,
         manualConfirmed: manualPlanReq?.confirmed.length ?? 0
       };
@@ -281,7 +273,7 @@
     loadingInventory = true;
     inventoryError = '';
     try {
-      inventory = await invoke<InventoryItem[]>('builder_list_inventory');
+      inventory = await invoke<InventoryItem[]>('builder_list_inventory', { request: { include_retired: false } });
     } catch (e) {
       inventoryError = message(e);
     } finally {
@@ -290,50 +282,51 @@
   }
 
   async function loadPlans() {
-    try {
-      plans = await invoke<PlanSummary[]>('builder_list_plans');
-    } catch {
-      // Non-blocking
-    }
+    loadingPlans = true;
+    plansError = '';
+    try { plans = await invoke<PlanSummary[]>('builder_list_plans'); }
+    catch (error) { plansError = message(error); }
+    finally { loadingPlans = false; }
   }
 
   async function selectPlan(projectId: string) {
+    const generation = ++planGeneration;
     selectedPlanId = projectId;
     activePlan = null;
+    planError = '';
+    loadingPlan = Boolean(projectId);
     if (!projectId) return;
-    loadingPlan = true;
     try {
-      activePlan = await invoke<PlanResponse | null>('builder_get_plan', {
-        request: { project_id: projectId }
-      });
-      if (activePlan?.summary.template_id) {
-        selectedTemplateId = activePlan.summary.template_id;
-      }
-    } catch {
-      // Non-blocking
+      const reply = await invoke<PlanResponse | null>('builder_get_plan', { request: { project_id: projectId } });
+      if (generation !== planGeneration) return;
+      if (!reply) { planError = 'This plan is unavailable. Select another project.'; return; }
+      activePlan = reply;
+      selectedTemplateId = reply.summary.template_id;
+    } catch (error) {
+      if (generation === planGeneration) planError = message(error);
     } finally {
-      loadingPlan = false;
+      if (generation === planGeneration) loadingPlan = false;
     }
   }
 
-  async function togglePlanTask(taskId: number, currentCompleted: boolean) {
-    if (!selectedPlanId) return;
+  function chooseProject(value: string) {
+    if (value.startsWith('plan:')) { void selectPlan(value.slice(5)); }
+    else { void selectPlan(''); selectedTemplateId = value.slice(9); }
+    selectedCategoryFilter = 'ALL';
+  }
+
+  async function togglePlanTask(taskId: number, completed: boolean) {
+    if (!selectedPlanId || updatingTaskId !== null) return;
+    const projectId = selectedPlanId;
     updatingTaskId = taskId;
+    planError = '';
     try {
-      await invoke<PlanTask>('builder_set_task', {
-        request: {
-          project_id: selectedPlanId,
-          task_id: taskId,
-          completed: !currentCompleted
-        }
-      });
-      // Refresh plan
-      await selectPlan(selectedPlanId);
-    } catch (e) {
-      alert(`Could not update task: ${message(e)}`);
-    } finally {
-      updatingTaskId = null;
-    }
+      await invoke<PlanTask>('builder_set_task', { request: { project_id: projectId, task_id: taskId, completed: !completed } });
+      if (selectedPlanId === projectId) await selectPlan(projectId);
+      await loadPlans();
+    } catch (error) {
+      if (selectedPlanId === projectId) planError = message(error);
+    } finally { updatingTaskId = null; }
   }
 
   async function runDiscovery() {
@@ -360,1508 +353,187 @@
     }
   }
 
-  $effect(() => {
+  onMount(() => {
     loadTemplates();
     loadInventory();
     loadPlans();
   });
+  const assessmentLabels: Record<Assessment,string> = {
+    SUPPORTED_BY_EVIDENCE: 'Supported', POSSIBLY_SUPPORTED: 'Possible match',
+    UNKNOWN: 'Unchecked', NEEDS_VALIDATION: 'Needs a test', INCOMPATIBLE: 'Incompatible',
+    MISSING_OR_NOT_DETECTED: 'Missing or undetected'
+  };
+  const filterLabels = { ALL: 'All actions', CRITICAL: 'Critical', HIGH: 'High priority', VERIFY: 'Checks and tests', ACQUIRE: 'Parts to find' };
+  const visibleActions = $derived(actionPlanItems.filter(action => {
+    if (selectedCategoryFilter === 'VERIFY') return ['VERIFY','TEST'].includes(action.category);
+    if (selectedCategoryFilter === 'ACQUIRE') return action.category === 'ACQUIRE';
+    return selectedCategoryFilter === 'ALL' || action.priority === selectedCategoryFilter;
+  }));
 </script>
 
-<div class="readiness-root">
-  <div class="header">
-    <div class="eyebrow">PROJECT COMMAND CENTER — ALPHA 0.5</div>
-    <h1>Project Command Center</h1>
-    <p class="subtitle">
-      Intelligent setup, validation, and guided engineering workflow.
-      Select your project, evaluate detected computer capabilities and verified component inventory,
-      and follow an actionable, prioritized preparation plan.
-    </p>
-  </div>
+<section class="readiness">
+  <header class="intro">
+    <h1>Project checkup</h1>
+    <p>Choose a project to check what you have, see what needs a test, and pick your next task.</p>
+  </header>
 
-  <!-- STEP 1: Select Project & Active Plan -->
-  <section class="card setup-card">
-    <h2>1. Select Project</h2>
-    <div class="setup-controls">
-      <div class="control-group">
-        <label for="template-select">Project Template:</label>
-        <select
-          id="template-select"
-          bind:value={selectedTemplateId}
-          disabled={loadingTemplates}
-        >
-          {#each templates as t}
-            <option value={t.id}>{t.name} ({t.category})</option>
+  <section class="project-picker panel">
+    <div>
+      <label for="project-choice">Project to check</label>
+      <select id="project-choice" value={selectedPlanId ? 'plan:' + selectedPlanId : 'template:' + selectedTemplateId}
+        disabled={loadingTemplates && loadingPlans} onchange={(e) => chooseProject(e.currentTarget.value)}>
+        {#if plans.length}
+          <optgroup label="Saved project plans">
+            {#each plans as plan (plan.project_id)}
+              <option value={'plan:' + plan.project_id}>{plan.template_name} · {plan.tasks_done}/{plan.tasks_total} tasks · {plan.project_id.slice(0,8)}</option>
+            {/each}
+          </optgroup>
+        {/if}
+        <optgroup label="Preview a template">
+          {#each templates as template (template.id)}
+            <option value={'template:' + template.id}>{template.name} · template</option>
           {/each}
-        </select>
-      </div>
-
-      <div class="control-group">
-        <label for="plan-select">Active Builder Project Instance:</label>
-        <select
-          id="plan-select"
-          value={selectedPlanId}
-          onchange={(e) => selectPlan(e.currentTarget.value)}
-        >
-          <option value="">-- Template Evaluation Only (No active plan) --</option>
-          {#each plans as p}
-            <option value={p.project_id}>
-              {p.template_name} ({p.tasks_done}/{p.tasks_total} tasks) [{p.project_id.slice(0, 8)}]
-            </option>
-          {/each}
-        </select>
-      </div>
-    </div>
-
-    {#if templateError}
-      <div class="error-banner">{templateError}</div>
-    {/if}
-
-    {#if currentTemplate}
-      <div class="template-summary">
-        <p><strong>Goal:</strong> {currentTemplate.summary}</p>
-        <div class="prereqs">
-          <strong>Prerequisites:</strong>
-          <ul>
-            {#each currentTemplate.prerequisites as p}
-              <li>{p}</li>
-            {/each}
-          </ul>
-        </div>
-      </div>
-    {/if}
-  </section>
-
-  <!-- STEP 2: Gather Evidence (System Discovery + Tools + Inventory Status) -->
-  <section class="card discovery-card">
-    <h2>2. System Capabilities & Inventory Status</h2>
-    <p class="info-text">
-      Discovery is user-initiated, local, and read-only.
-      Component Inventory is loaded safely from Builder storage. Retired or unverified items are never automatically confirmed.
-    </p>
-
-    <div class="action-buttons">
-      <button
-        class="action-btn primary"
-        onclick={runDiscovery}
-        disabled={discovering}
-      >
-        {discovering ? 'Analyzing System...' : discoveryReport ? 'Re-analyze Hardware' : 'Analyze System Hardware'}
-      </button>
-
-      <button
-        class="action-btn secondary"
-        onclick={runToolScan}
-        disabled={scanningTools}
-      >
-        {scanningTools ? 'Scanning Tools...' : toolScan ? 'Re-scan Development Tools' : 'Scan Development Tools (PATH)'}
-      </button>
-
-      <button
-        class="action-btn tertiary"
-        onclick={loadInventory}
-        disabled={loadingInventory}
-      >
-        {loadingInventory ? 'Refreshing...' : 'Refresh Inventory'}
-      </button>
-    </div>
-
-    {#if discoveryError}
-      <div class="error-banner">Hardware Discovery: {discoveryError}</div>
-    {/if}
-    {#if toolScanError}
-      <div class="error-banner">Tool Scan: {toolScanError}</div>
-    {/if}
-    {#if inventoryError}
-      <div class="error-banner">Inventory: {inventoryError}</div>
-    {/if}
-
-    <div class="evidence-status-bar">
-      <span>
-        Hardware:
-        <strong>{discoveryReport ? `${discoveryReport.providers.length} providers observed` : 'Not run'}</strong>
-      </span>
-      <span>•</span>
-      <span>
-        Tools:
-        <strong>{toolScan ? `${toolScan.tools.filter(t => t.installed).length} detected` : 'Not run'}</strong>
-      </span>
-      <span>•</span>
-      <span>
-        Owned Inventory:
-        <strong>{activeInventory.length} active ({verifiedInventory.length} verified)</strong>
-      </span>
-      <span>•</span>
-      <span>
-        Total Evidence Items:
-        <strong>{combinedEvidence.length}</strong>
-      </span>
-    </div>
-  </section>
-
-  <!-- STEP 3: Mission Overview & Verdict -->
-  {#if currentTemplate}
-    <section class="card mission-card">
-      <div class="mission-header">
-        <div>
-          <h2>Mission Overview</h2>
-          <span class="template-badge">{currentTemplate.name}</span>
-          {#if activePlan}
-            <span class="plan-badge">Active Plan Linked ({activePlan.summary.project_id.slice(0, 8)})</span>
-          {/if}
-        </div>
-        <div class="verdict-container">
-          <span class="verdict-label">Readiness Verdict:</span>
-          <span class="verdict-tag {readinessSummary.verdict.toLowerCase()}">
-            {#if readinessSummary.verdict === 'ALL_ESSENTIALS_SUPPORTED_BY_EVIDENCE'}
-              ALL ESSENTIALS SUPPORTED BY EVIDENCE
-            {:else if readinessSummary.verdict === 'GAPS_FOUND'}
-              GAPS OR MISSING ESSENTIALS FOUND
-            {:else}
-              VERIFICATION PENDING (NOT READY)
-            {/if}
-          </span>
-        </div>
-      </div>
-
-      <div class="counts-bar">
-        <span class="count-pill supported">
-          Supported: {readinessSummary.counts['SUPPORTED_BY_EVIDENCE'] ?? 0}
-        </span>
-        <span class="count-pill possible">
-          Possible: {readinessSummary.counts['POSSIBLY_SUPPORTED'] ?? 0}
-        </span>
-        <span class="count-pill validation">
-          Needs Validation: {readinessSummary.counts['NEEDS_VALIDATION'] ?? 0}
-        </span>
-        <span class="count-pill unknown">
-          Unknown: {readinessSummary.counts['UNKNOWN'] ?? 0}
-        </span>
-        <span class="count-pill missing">
-          Missing / Not Detected: {readinessSummary.counts['MISSING_OR_NOT_DETECTED'] ?? 0}
-        </span>
-        {#if (readinessSummary.counts['INCOMPATIBLE'] ?? 0) > 0}
-          <span class="count-pill incompatible">
-            Incompatible: {readinessSummary.counts['INCOMPATIBLE']}
-          </span>
-        {/if}
-      </div>
-      <p class="verdict-note">
-        * "Supported by evidence" combines system hardware observations, tool scans, and verified inventory items.
-        It does not guarantee project success. Manual verification is always recommended.
-      </p>
-    </section>
-
-    <!-- STEP 4: Beginner-Friendly Overview (WHAT I HAVE / WHAT I NEED / WHAT IS UNKNOWN) -->
-    <div class="three-col-grid">
-      <!-- WHAT I HAVE -->
-      <section class="card category-card have-card">
-        <div class="category-header">
-          <h2>WHAT I HAVE</h2>
-          <span class="category-badge have">{whatIHave.length}</span>
-        </div>
-        <p class="category-desc">Requirements confirmed or suggested by local system evidence or verified inventory.</p>
-        {#if whatIHave.length === 0}
-          <p class="empty-text">No confirmed capabilities yet. Run hardware discovery or tool scan above.</p>
-        {:else}
-          <ul class="item-list">
-            {#each whatIHave as item}
-              <li class="item-entry">
-                <div class="item-head">
-                  <strong>{item.req.name}</strong>
-                  <span class="status-badge {item.result.assessment.toLowerCase()}">
-                    {item.result.assessment === 'SUPPORTED_BY_EVIDENCE' ? 'Confirmed' : 'Possible'}
-                  </span>
-                </div>
-                <div class="item-reason">{item.result.reasons[0] ?? ''}</div>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-
-      <!-- WHAT I NEED -->
-      <section class="card category-card need-card">
-        <div class="category-header">
-          <h2>WHAT I NEED</h2>
-          <span class="category-badge need">{whatINeed.length}</span>
-        </div>
-        <p class="category-desc">Requirements missing from detected paths, below thresholds, or incompatible.</p>
-        {#if whatINeed.length === 0}
-          <p class="empty-text">No missing items detected. All checked prerequisites are present.</p>
-        {:else}
-          <ul class="item-list">
-            {#each whatINeed as item}
-              <li class="item-entry {item.essential ? 'essential-gap' : ''}">
-                <div class="item-head">
-                  <strong>{item.req.name}</strong>
-                  <span class="prio-tag {item.essential ? 'essential' : 'optional'}">
-                    {item.essential ? 'Essential' : 'Optional'}
-                  </span>
-                </div>
-                <div class="item-reason">{item.result.reasons[0] ?? 'Not detected.'}</div>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-
-      <!-- WHAT IS UNKNOWN -->
-      <section class="card category-card unknown-card">
-        <div class="category-header">
-          <h2>WHAT IS UNKNOWN</h2>
-          <span class="category-badge unknown">{whatIsUnknown.length}</span>
-        </div>
-        <p class="category-desc">Physical hardware, audio/video gear, or unverified inventory requiring inspection.</p>
-        {#if whatIsUnknown.length === 0}
-          <p class="empty-text">All requirements have automated evidence.</p>
-        {:else}
-          <ul class="item-list">
-            {#each whatIsUnknown as item}
-              <li class="item-entry">
-                <div class="item-head">
-                  <strong>{item.req.name}</strong>
-                  <span class="kind-tag {item.req.kind}">{item.req.kind}</span>
-                </div>
-                <div class="item-reason">{item.result.reasons[0] ?? 'Requires physical inspection or manual verification.'}</div>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </section>
-    </div>
-
-    <!-- STEP 5: Intelligent Action Plan Engine (Phase B & E) -->
-    <section class="card action-plan-card">
-      <div class="action-plan-header">
-        <div>
-          <h2>Intelligent Action Plan ({actionPlanItems.length} Actions)</h2>
-          <p class="section-subtitle">
-            Prioritized preparation steps based on real hardware evidence, scanned tools, and inventory.
-          </p>
-        </div>
-        {#if nextRecommendedAction}
-          <div class="next-action-spotlight">
-            <span class="spotlight-label">NEXT RECOMMENDED ACTION:</span>
-            <span class="spotlight-title">{nextRecommendedAction.title}</span>
-            <span class="prio-pill {nextRecommendedAction.priority.toLowerCase()}">{nextRecommendedAction.priority}</span>
-          </div>
-        {/if}
-      </div>
-
-      <div class="filter-pills">
-        <button
-          class="filter-pill"
-          class:active={selectedCategoryFilter === 'ALL'}
-          onclick={() => selectedCategoryFilter = 'ALL'}
-        >
-          All ({actionPlanItems.length})
-        </button>
-        <button
-          class="filter-pill"
-          class:active={selectedCategoryFilter === 'CRITICAL'}
-          onclick={() => selectedCategoryFilter = 'CRITICAL'}
-        >
-          Critical ({actionPlanItems.filter(a => a.priority === 'CRITICAL').length})
-        </button>
-        <button
-          class="filter-pill"
-          class:active={selectedCategoryFilter === 'HIGH'}
-          onclick={() => selectedCategoryFilter = 'HIGH'}
-        >
-          High ({actionPlanItems.filter(a => a.priority === 'HIGH').length})
-        </button>
-        <button
-          class="filter-pill"
-          class:active={selectedCategoryFilter === 'VERIFY'}
-          onclick={() => selectedCategoryFilter = 'VERIFY'}
-        >
-          Verify / Test ({actionPlanItems.filter(a => a.category === 'VERIFY' || a.category === 'TEST').length})
-        </button>
-        <button
-          class="filter-pill"
-          class:active={selectedCategoryFilter === 'ACQUIRE'}
-          onclick={() => selectedCategoryFilter = 'ACQUIRE'}
-        >
-          Acquire ({actionPlanItems.filter(a => a.category === 'ACQUIRE').length})
-        </button>
-      </div>
-
-      <div class="action-items-grid">
-        {#each actionPlanItems.filter(a => {
-          if (selectedCategoryFilter === 'ALL') return true;
-          if (selectedCategoryFilter === 'CRITICAL') return a.priority === 'CRITICAL';
-          if (selectedCategoryFilter === 'HIGH') return a.priority === 'HIGH';
-          if (selectedCategoryFilter === 'VERIFY') return a.category === 'VERIFY' || a.category === 'TEST';
-          if (selectedCategoryFilter === 'ACQUIRE') return a.category === 'ACQUIRE';
-          return true;
-        }) as action}
-          <div class="action-card {action.priority.toLowerCase()}">
-            <div class="action-card-top">
-              <span class="category-tag {action.category.toLowerCase()}">{action.category.replace(/_/g, ' ')}</span>
-              <span class="prio-tag {action.priority.toLowerCase()}">{action.priority}</span>
-            </div>
-            <h3 class="action-title">{action.title}</h3>
-            <p class="action-explanation">{action.explanation}</p>
-
-            <div class="action-meta">
-              {#if action.builder_task_key}
-                <div class="action-task-link">
-                  <span>Linked Builder Task: <strong>{action.builder_task_key}</strong></span>
-                </div>
-              {/if}
-              {#if action.missing_evidence.length > 0}
-                <div class="action-missing">
-                  <span>Missing Evidence: <em>{action.missing_evidence.join(', ')}</em></span>
-                </div>
-              {/if}
-            </div>
-
-            <div class="action-procedure-box">
-              <span class="proc-heading">Suggested Verification Procedure:</span>
-              <ol class="proc-steps">
-                {#each action.validation_procedure as step}
-                  <li>{step}</li>
-                {/each}
-              </ol>
-              <div class="proc-expected">
-                <strong>Expected Result:</strong> {action.expected_result}
-              </div>
-            </div>
-          </div>
-        {/each}
-      </div>
-    </section>
-
-    <!-- STEP 6: Guided Validation Workflow (Phase C) -->
-    <section class="card validation-workflow-card">
-      <div class="validation-header">
-        <div>
-          <h2>Guided Validation Checklist</h2>
-          <p class="section-subtitle">
-            How to verify each project requirement and prove it is satisfied before treating it as complete.
-          </p>
-        </div>
-        <button
-          class="toggle-btn"
-          onclick={() => showValidationProcedures = !showValidationProcedures}
-        >
-          {showValidationProcedures ? 'Collapse Procedures' : 'Expand All Procedures'}
-        </button>
-      </div>
-
-      {#if showValidationProcedures}
-        <div class="validation-procedures-list">
-          {#each evaluatedRequirements as item}
-            <div class="validation-item-card">
-              <div class="val-head">
-                <div class="val-title-row">
-                  <strong>{item.req.name}</strong>
-                  <span class="kind-tag {item.req.kind}">{item.req.kind}</span>
-                  <span class="prio-tag {item.essential ? 'essential' : 'optional'}">
-                    {item.essential ? 'Essential' : 'Optional'}
-                  </span>
-                </div>
-                <span class="assessment-badge {item.result.assessment.toLowerCase()}">
-                  {item.result.assessment.replace(/_/g, ' ')}
-                </span>
-              </div>
-
-              <div class="val-body">
-                <div class="val-col">
-                  <span class="val-subhead">CURRENT EVIDENCE:</span>
-                  {#if item.result.sources.length > 0}
-                    <ul class="val-evidence-list">
-                      {#each item.result.sources as src}
-                        <li>{src}</li>
-                      {/each}
-                    </ul>
-                  {:else}
-                    <p class="val-none">No automated evidence collected.</p>
-                  {/if}
-                  <p class="val-reasons">{item.result.reasons[0] ?? ''}</p>
-                </div>
-
-                <div class="val-col procedure-col">
-                  <span class="val-subhead">VALIDATION PROCEDURE:</span>
-                  <ol class="val-steps-list">
-                    {#each item.validationProcedure.steps as step}
-                      <li>{step}</li>
-                    {/each}
-                  </ol>
-                  <div class="val-result-box">
-                    <strong>Expected Result:</strong> {item.validationProcedure.expected_result}
-                  </div>
-                </div>
-              </div>
-            </div>
-          {/each}
-        </div>
+        </optgroup>
+      </select>
+      {#if !loadingPlans && !plansError && !plans.length}
+        <p>You can explore a template now. Create a plan to save your task checklist.</p>
       {/if}
-    </section>
+    </div>
+    {#if onBuild}<button class="primary" onclick={onBuild}>Create a project plan</button>{/if}
+  </section>
+  {#if templateError}<p class="problem" role="alert">{templateError} <button onclick={loadTemplates}>Retry templates</button></p>{/if}
+  {#if plansError}<p class="problem" role="alert">{plansError} <button onclick={loadPlans}>Retry project list</button></p>{/if}
+  {#if planError}<p class="problem" role="alert">{planError} <button onclick={() => selectPlan(selectedPlanId)}>Reload plan</button></p>{/if}
+  {#if loadingPlan}<p role="status">Opening your plan…</p>{/if}
 
-    <!-- STEP 7: Unified Requirement Matrix -->
-    <section class="card matrix-card">
-      <h2>Unified Requirement Matrix ({evaluatedRequirements.length} Requirements)</h2>
-      <p class="matrix-desc">
-        REQUIREMENT | DETECTED SYSTEM EVIDENCE | OWNED INVENTORY | ASSESSMENT | NEXT ACTION
-      </p>
-      <div class="table-container">
-        <table class="matrix-table">
-          <thead>
-            <tr>
-              <th>Requirement</th>
-              <th>Detected System Evidence</th>
-              <th>Owned Inventory</th>
-              <th>Assessment</th>
-              {#if activePlan}
-                <th>Builder Plan</th>
-              {/if}
-              <th>Next Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each evaluatedRequirements as item}
-              <tr class="matrix-row {item.result.assessment.toLowerCase()}">
-                <td class="req-cell">
-                  <div class="req-name-row">
-                    <strong>{item.req.name}</strong>
-                    <span class="prio-tag {item.essential ? 'essential' : 'optional'}">
-                      {item.essential ? 'Essential' : 'Optional'}
-                    </span>
-                  </div>
-                  <span class="req-desc">{item.req.description}</span>
-                </td>
-
-                <!-- DETECTED SYSTEM EVIDENCE -->
-                <td class="evidence-cell">
-                  {#if item.matchingSystemEvidence.length > 0}
-                    <ul class="mini-list">
-                      {#each item.matchingSystemEvidence as src}
-                        <li>{src}</li>
-                      {/each}
-                    </ul>
-                  {:else}
-                    <span class="muted-text">No system evidence</span>
-                  {/if}
-                </td>
-
-                <!-- OWNED INVENTORY -->
-                <td class="inventory-cell">
-                  {#if item.matchingInventory.length > 0}
-                    <ul class="mini-list">
-                      {#each item.matchingInventory as inv}
-                        <li class="inv-item {inv.verification}">
-                          <strong>{inv.name}</strong>
-                          <span class="inv-meta">
-                            Qty: {inv.quantity} • {inv.verification}
-                            {#if !inv.identified}• unidentified{/if}
-                          </span>
-                        </li>
-                      {/each}
-                    </ul>
-                  {:else}
-                    <span class="muted-text">None recorded</span>
-                  {/if}
-                </td>
-
-                <!-- ASSESSMENT -->
-                <td>
-                  <span class="assessment-badge {item.result.assessment.toLowerCase()}">
-                    {item.result.assessment.replace(/_/g, ' ')}
-                  </span>
-                  <div class="reason-note">{item.result.reasons[0] ?? ''}</div>
-                </td>
-
-                <!-- BUILDER PLAN STATUS -->
-                {#if activePlan}
-                  <td>
-                    {#if item.manualStatus}
-                      <span class="manual-badge {item.manualStatus}">
-                        {item.manualStatus.toUpperCase()}
-                        {#if item.manualConfirmed > 0}
-                          ({item.manualConfirmed})
-                        {/if}
-                      </span>
-                    {:else}
-                      <span class="manual-badge unlinked">—</span>
-                    {/if}
-                  </td>
-                {/if}
-
-                <!-- NEXT ACTION -->
-                <td class="action-cell">
-                  <span>{item.nextAction}</span>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+  {#if currentTemplate && (!selectedPlanId || activePlan)}
+    <section class="panel">
+      <div class="section-head">
+        <h2>{currentTemplate.name}</h2>
+        <span class="status">{readinessSummary.verdict === 'GAPS_FOUND' ? 'Gaps found' : readinessSummary.verdict === 'ALL_ESSENTIALS_SUPPORTED_BY_EVIDENCE' ? 'Essentials supported' : 'Checks pending'}</span>
       </div>
+      <p>{currentTemplate.summary}</p>
+      {#if currentTemplate.prerequisites.length}
+        <details><summary>Before you start</summary><ul>{#each currentTemplate.prerequisites as prerequisite}<li>{prerequisite}</li>{/each}</ul></details>
+      {/if}
+      <div class="checks">
+        <div><strong>Hardware</strong><span>{discoveryReport ? 'Checked on this computer' : 'Ready to check'}</span>
+          <button onclick={runDiscovery} disabled={discovering}>{discovering ? 'Checking…' : discoveryReport ? 'Check hardware again' : 'Check hardware'}</button></div>
+        <div><strong>Development tools</strong><span>{toolScan ? toolScan.tools.filter(t => t.installed).length + ' found' : 'Ready to check'}</span>
+          <button onclick={runToolScan} disabled={scanningTools}>{scanningTools ? 'Checking…' : toolScan ? 'Check tools again' : 'Check installed tools'}</button></div>
+        <div><strong>Your inventory</strong><span>{loadingInventory ? 'Loading…' : inventoryError ? 'Unavailable' : activeInventory.length + ' active items · ' + verifiedInventory.length + ' verified'}</span>
+          <button onclick={loadInventory} disabled={loadingInventory}>Refresh inventory</button></div>
+      </div>
+      <small>Hardware and tool checks run locally when you choose them.</small>
+      {#if discoveryError}<p role="alert" class="problem">{discoveryError}</p>{/if}
+      {#if toolScanError}<p role="alert" class="problem">{toolScanError}</p>{/if}
+      {#if inventoryError}<p role="alert" class="problem">{inventoryError}</p>{/if}
     </section>
 
-    <!-- STEP 7: Active Project Checklist (If Plan is Linked) -->
     {#if activePlan}
-      <section class="card checklist-card">
-        <div class="checklist-header">
-          <h2>Active Project Checklist ({activePlan.summary.tasks_done}/{activePlan.summary.tasks_total} Completed)</h2>
-          <div class="progress-bar-container">
-            <div
-              class="progress-bar-fill"
-              style="width: {activePlan.summary.tasks_total > 0 ? (activePlan.summary.tasks_done / activePlan.summary.tasks_total) * 100 : 0}%;"
-            ></div>
-          </div>
-        </div>
-
-        <ul class="tasks-list">
-          {#each activePlan.tasks as task}
-            <li class="task-item {task.completed_utc_us ? 'completed' : ''}">
-              <label class="task-label">
-                <input
-                  type="checkbox"
-                  checked={task.completed_utc_us !== null}
-                  disabled={updatingTaskId === task.id}
-                  onchange={() => togglePlanTask(task.id, task.completed_utc_us !== null)}
-                />
-                <div class="task-info">
-                  <div class="task-title-row">
-                    <span class="task-phase">{task.phase}</span>
-                    <strong>{task.title}</strong>
-                    {#if task.completed_utc_us}
-                      <span class="completed-tag">Done</span>
-                    {/if}
-                  </div>
-                  <p class="task-detail">{task.detail}</p>
-                </div>
-              </label>
-            </li>
-          {/each}
-        </ul>
+      <section class="panel">
+        <div class="section-head"><h2>Your project checklist</h2><span>{activePlan.summary.tasks_done} of {activePlan.summary.tasks_total} complete</span></div>
+        {#each activePlan.tasks as task (task.id)}
+          <label class="task"><input type="checkbox" checked={task.completed_utc_us !== null} disabled={updatingTaskId !== null} onchange={() => togglePlanTask(task.id, task.completed_utc_us !== null)} />
+            <span><strong>{task.title}</strong><small>{task.phase} · {task.detail}</small></span></label>
+        {/each}
       </section>
     {/if}
 
-    <!-- STEP 8: Expandable Evidence Details -->
-    <section class="card evidence-card">
-      <div class="evidence-header">
-        <h2>Evidence Details ({combinedEvidence.length} Observations)</h2>
-        <button
-          class="toggle-btn"
-          onclick={() => (showEvidenceDetails = !showEvidenceDetails)}
-        >
-          {showEvidenceDetails ? 'Hide Details' : 'Show Details'}
-        </button>
-      </div>
+    {#if nextRecommendedAction}
+      <section class="next panel">
+        <h2>Suggested next step</h2><h3>{nextRecommendedAction.title}</h3>
+        <p>{nextRecommendedAction.explanation}</p>
+        <details><summary>How to check it</summary>
+          <ol>{#each nextRecommendedAction.validation_procedure as step}<li>{step}</li>{/each}</ol>
+          <p><strong>What to look for</strong> · {nextRecommendedAction.expected_result}</p>
+        </details>
+      </section>
+    {/if}
 
-      {#if showEvidenceDetails}
-        <div class="evidence-content">
-          {#if combinedEvidence.length === 0}
-            <p class="empty-text">No evidence collected. Use the buttons in Step 2 to gather data.</p>
-          {:else}
-            <div class="evidence-grid">
-              {#each combinedEvidence as ev}
-                <div class="evidence-pill">
-                  <span class="ev-cap">{ev.capability}</span>
-                  <span class="ev-state {ev.state}">{ev.state}</span>
-                  {#if ev.value !== undefined}
-                    <span class="ev-val">val: {ev.value}</span>
-                  {/if}
-                  {#if ev.version}
-                    <span class="ev-ver">v: {ev.version}</span>
-                  {/if}
-                  <span class="ev-src">{ev.source}</span>
-                </div>
-              {/each}
-            </div>
+    <section class="panel">
+      <h2>What this project needs</h2>
+      <div class="summary-counts"><span><b>{whatIHave.length}</b> supported or possible</span><span><b>{whatINeed.length}</b> gaps</span><span><b>{whatIsUnknown.length}</b> to check</span></div>
+      {#each evaluatedRequirements as item (item.req.key)}
+        <details class="requirement">
+          <summary><strong>{item.req.name}</strong> <span>{assessmentLabels[item.result.assessment]}</span></summary>
+          <p>{item.req.description}</p>
+          <p>{item.req.quantity} needed · {item.essential ? 'Essential' : 'Optional'} · {item.req.kind}</p>
+          <h3>Why this result?</h3><ul>{#each item.result.reasons as reason}<li>{reason}</li>{/each}</ul>
+          {#if item.result.sources.length}<ul>{#each item.result.sources as source}<li>{source}</li>{/each}</ul>{/if}
+          {#if item.matchingInventory.length}
+            <h3>Possible inventory matches</h3><ul>{#each item.matchingInventory as inv}<li>{inv.name} · {inv.quantity} in stock · {inv.verification}{inv.identified ? '' : ' · unidentified'}</li>{/each}</ul>
           {/if}
-        </div>
-      {/if}
+          {#if item.manualStatus}<p>Project Builder match · {item.manualStatus}{item.manualConfirmed ? ' (' + item.manualConfirmed + ' confirmed)' : ''}</p>{/if}
+          <h3>How to verify</h3><ol>{#each item.validationProcedure.steps as step}<li>{step}</li>{/each}</ol>
+          <p><strong>Expected result</strong> · {item.validationProcedure.expected_result}</p>
+        </details>
+      {/each}
     </section>
-  {/if}
-</div>
+
+    <details class="panel">
+      <summary><strong>All preparation actions</strong> <span>{actionPlanItems.length}</span></summary>
+      <label for="priority">Show actions</label><select id="priority" bind:value={selectedCategoryFilter}>
+        {#each Object.entries(filterLabels) as [value, label]}<option {value}>{label}</option>{/each}
+      </select>
+      {#each visibleActions as action}
+        <details class="requirement">
+          <summary><strong>{action.title}</strong> <span>{action.priority.toLowerCase()} priority</span></summary>
+          <p>{action.explanation}</p>
+          {#if action.builder_task_key}<p>Related task · {action.builder_task_key}</p>{/if}
+          {#if action.missing_evidence.length}<p>Still to check · {action.missing_evidence.join(', ')}</p>{/if}
+          <ol>{#each action.validation_procedure as step}<li>{step}</li>{/each}</ol>
+          <p>Expected result · {action.expected_result}</p>
+        </details>
+      {:else}<p>There are no actions in this group.</p>{/each}
+    </details>
+
+    <details class="panel">
+      <summary><strong>Discovery details</strong> <span>{combinedEvidence.length} observations</span></summary>
+      {#each combinedEvidence as ev}
+        <p class="evidence"><strong>{ev.capability}</strong> · {ev.state.replaceAll('_', ' ')}{ev.value !== undefined ? ' · ' + ev.value : ''}{ev.version ? ' · ' + ev.version : ''}<small>{ev.source}</small></p>
+      {:else}<p>Run a hardware or tool check to see the observations here.</p>{/each}
+      {#each discoveryReport?.providers ?? [] as provider}
+        {#each provider.warnings as warning}<p>{provider.provider} · {warning}</p>{/each}
+      {/each}
+    </details>
+  {:else if loadingTemplates}<p role="status">Loading project templates…</p>{/if}
+</section>
 
 <style>
-  .readiness-root {
-    padding: 24px;
-    max-width: 1200px;
-    margin: 0 auto;
-    color: #e8eef7;
-    font-family: inherit;
-  }
-
-  .header {
-    margin-bottom: 24px;
-  }
-  .eyebrow {
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    color: #65e7cf;
-    margin-bottom: 6px;
-  }
-  h1 {
-    font-size: 1.8rem;
-    margin: 0 0 8px;
-    color: #ffffff;
-  }
-  .subtitle {
-    color: #9fb2c9;
-    font-size: 0.95rem;
-    line-height: 1.5;
-    margin: 0;
-  }
-
-  .card {
-    background: #10151e;
-    border: 1px solid #2a3646;
-    border-radius: 10px;
-    padding: 20px;
-    margin-bottom: 20px;
-  }
-  .card h2 {
-    font-size: 1.15rem;
-    margin: 0 0 14px;
-    color: #e8eef7;
-  }
-
-  .setup-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 14px;
-  }
-  .control-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    flex: 1;
-    min-width: 280px;
-  }
-  .control-group label {
-    font-size: 0.85rem;
-    color: #9fb2c9;
-    font-weight: 600;
-  }
-  select {
-    background: #171f2b;
-    border: 1px solid #3d4f66;
-    border-radius: 6px;
-    color: #e8eef7;
-    padding: 10px 12px;
-    font-size: 0.95rem;
-    font-family: inherit;
-  }
-  select:focus {
-    outline: none;
-    border-color: #65e7cf;
-  }
-
-  .template-summary {
-    background: #171f2b;
-    border-radius: 8px;
-    padding: 14px 18px;
-    margin-top: 10px;
-    font-size: 0.9rem;
-    color: #c4cedc;
-  }
-  .prereqs {
-    margin-top: 10px;
-  }
-  .prereqs ul {
-    margin: 6px 0 0 20px;
-    padding: 0;
-  }
-  .prereqs li {
-    margin-bottom: 4px;
-  }
-
-  .info-text {
-    color: #9fb2c9;
-    font-size: 0.9rem;
-    margin: 0 0 14px;
-  }
-  .action-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-bottom: 14px;
-  }
-  .action-btn {
-    border-radius: 8px;
-    padding: 10px 20px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    font-family: inherit;
-    cursor: pointer;
-    transition: background 0.15s ease;
-  }
-  .action-btn.primary {
-    background: #65e7cf;
-    color: #0b1016;
-    border: none;
-  }
-  .action-btn.primary:hover:not(:disabled) {
-    background: #7ff0da;
-  }
-  .action-btn.secondary {
-    background: transparent;
-    color: #65e7cf;
-    border: 1px solid #65e7cf;
-  }
-  .action-btn.secondary:hover:not(:disabled) {
-    background: rgba(101, 231, 207, 0.1);
-  }
-  .action-btn.tertiary {
-    background: transparent;
-    color: #85c2ff;
-    border: 1px solid #85c2ff;
-  }
-  .action-btn.tertiary:hover:not(:disabled) {
-    background: rgba(133, 194, 255, 0.1);
-  }
-  .action-btn:disabled {
-    opacity: 0.5;
-    cursor: wait;
-  }
-
-  .error-banner {
-    background: rgba(255, 139, 139, 0.15);
-    border: 1px solid #ff8b8b;
-    color: #ff8b8b;
-    border-radius: 6px;
-    padding: 10px 14px;
-    font-size: 0.88rem;
-    margin-bottom: 12px;
-  }
-
-  .evidence-status-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-    font-size: 0.85rem;
-    color: #9fb2c9;
-    padding-top: 8px;
-    border-top: 1px solid #222d3d;
-  }
-  .evidence-status-bar strong {
-    color: #e8eef7;
-  }
-
-  .mission-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 16px;
-    margin-bottom: 16px;
-  }
-  .template-badge {
-    display: inline-block;
-    background: #171f2b;
-    border: 1px solid #3d4f66;
-    border-radius: 4px;
-    padding: 3px 8px;
-    font-size: 0.8rem;
-    color: #65e7cf;
-    margin-right: 8px;
-  }
-  .plan-badge {
-    display: inline-block;
-    background: #1a2838;
-    border: 1px solid #4a6c94;
-    border-radius: 4px;
-    padding: 3px 8px;
-    font-size: 0.8rem;
-    color: #85c2ff;
-  }
-  .verdict-container {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 6px;
-  }
-  .verdict-label {
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #9fb2c9;
-  }
-  .verdict-tag {
-    font-size: 0.85rem;
-    font-weight: 700;
-    padding: 6px 14px;
-    border-radius: 6px;
-    letter-spacing: 0.05em;
-  }
-  .verdict-tag.all_essentials_supported_by_evidence {
-    background: rgba(101, 231, 207, 0.2);
-    color: #65e7cf;
-    border: 1px solid #65e7cf;
-  }
-  .verdict-tag.gaps_found {
-    background: rgba(255, 139, 139, 0.2);
-    color: #ff8b8b;
-    border: 1px solid #ff8b8b;
-  }
-  .verdict-tag.not_verified {
-    background: rgba(231, 200, 101, 0.2);
-    color: #e7c865;
-    border: 1px solid #e7c865;
-  }
-
-  .counts-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 14px 0 8px;
-  }
-  .count-pill {
-    font-size: 0.78rem;
-    padding: 3px 10px;
-    border-radius: 999px;
-    border: 1px solid #3d4f66;
-    background: #171f2b;
-  }
-  .count-pill.supported { color: #65e7cf; border-color: rgba(101, 231, 207, 0.5); }
-  .count-pill.possible { color: #85c2ff; border-color: rgba(133, 194, 255, 0.5); }
-  .count-pill.validation { color: #e7c865; border-color: rgba(231, 200, 101, 0.5); }
-  .count-pill.unknown { color: #9fb2c9; border-color: #52637a; }
-  .count-pill.missing { color: #ff8b8b; border-color: rgba(255, 139, 139, 0.5); }
-  .count-pill.incompatible { color: #ff5252; border-color: #ff5252; }
-
-  .verdict-note {
-    font-size: 0.8rem;
-    color: #7b8eac;
-    margin: 8px 0 0;
-  }
-
-  /* Three Column Grid: WHAT I HAVE / WHAT I NEED / WHAT IS UNKNOWN */
-  .three-col-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-  .category-card {
-    display: flex;
-    flex-direction: column;
-  }
-  .category-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 8px;
-  }
-  .category-header h2 {
-    margin: 0;
-    font-size: 1.05rem;
-    letter-spacing: 0.05em;
-  }
-  .have-card .category-header h2 { color: #65e7cf; }
-  .need-card .category-header h2 { color: #ff8b8b; }
-  .unknown-card .category-header h2 { color: #e7c865; }
-
-  .category-badge {
-    font-size: 0.75rem;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 999px;
-  }
-  .category-badge.have { background: rgba(101, 231, 207, 0.2); color: #65e7cf; }
-  .category-badge.need { background: rgba(255, 139, 139, 0.2); color: #ff8b8b; }
-  .category-badge.unknown { background: rgba(231, 200, 101, 0.2); color: #e7c865; }
-
-  .category-desc {
-    font-size: 0.8rem;
-    color: #9fb2c9;
-    margin: 0 0 12px;
-    line-height: 1.4;
-  }
-
-  .item-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    flex: 1;
-  }
-  .item-entry {
-    background: #171f2b;
-    border-radius: 6px;
-    padding: 10px 12px;
-    font-size: 0.88rem;
-    border: 1px solid #222d3d;
-  }
-  .item-entry.essential-gap {
-    border-left: 3px solid #ff8b8b;
-  }
-  .item-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 4px;
-  }
-  .item-head strong {
-    color: #ffffff;
-    font-size: 0.9rem;
-  }
-  .item-reason {
-    font-size: 0.8rem;
-    color: #c4cedc;
-    line-height: 1.35;
-  }
-
-  .status-badge {
-    font-size: 0.7rem;
-    font-weight: 600;
-    padding: 2px 6px;
-    border-radius: 4px;
-    text-transform: uppercase;
-  }
-  .status-badge.supported_by_evidence { background: rgba(101, 231, 207, 0.2); color: #65e7cf; }
-  .status-badge.possibly_supported { background: rgba(133, 194, 255, 0.2); color: #85c2ff; }
-
-  /* Action Plan Engine Styles (Phase B) */
-  .action-plan-header, .validation-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 16px;
-  }
-  .section-subtitle {
-    font-size: 0.85rem;
-    color: #9fb2c9;
-    margin: 4px 0 0;
-  }
-  .next-action-spotlight {
-    background: #172433;
-    border: 1px solid #3d5a7d;
-    border-radius: 8px;
-    padding: 10px 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .spotlight-label {
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #65e7cf;
-    letter-spacing: 0.08em;
-  }
-  .spotlight-title {
-    font-size: 0.9rem;
-    font-weight: 700;
-    color: #ffffff;
-  }
-  .prio-pill {
-    font-size: 0.7rem;
-    font-weight: 700;
-    padding: 2px 8px;
-    border-radius: 999px;
-    text-transform: uppercase;
-  }
-  .prio-pill.critical { background: #521c21; color: #ff8b8b; }
-  .prio-pill.high { background: #4a3418; color: #e7c865; }
-  .prio-pill.medium { background: #1f364d; color: #85c2ff; }
-  .prio-pill.low { background: #1a3830; color: #65e7cf; }
-
-  .filter-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  .filter-pill {
-    background: #171f2b;
-    border: 1px solid #3d4f66;
-    border-radius: 6px;
-    color: #9fb2c9;
-    padding: 6px 14px;
-    font-size: 0.8rem;
-    cursor: pointer;
-  }
-  .filter-pill.active {
-    background: #2a3a4e;
-    color: #65e7cf;
-    border-color: #65e7cf;
-    font-weight: 600;
-  }
-
-  .action-items-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-    gap: 16px;
-  }
-  .action-card {
-    background: #141b24;
-    border: 1px solid #2a3646;
-    border-radius: 8px;
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .action-card.critical { border-left: 4px solid #ff8b8b; }
-  .action-card.high { border-left: 4px solid #e7c865; }
-  .action-card.medium { border-left: 4px solid #85c2ff; }
-  .action-card.low { border-left: 4px solid #65e7cf; }
-
-  .action-card-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .category-tag {
-    font-size: 0.72rem;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-  .category-tag.ready_to_continue { background: rgba(101, 231, 207, 0.2); color: #65e7cf; }
-  .category-tag.verify { background: rgba(133, 194, 255, 0.2); color: #85c2ff; }
-  .category-tag.identify { background: rgba(231, 200, 101, 0.2); color: #e7c865; }
-  .category-tag.acquire { background: rgba(255, 139, 139, 0.2); color: #ff8b8b; }
-  .category-tag.test { background: rgba(186, 147, 255, 0.2); color: #ba93ff; }
-  .category-tag.blocked { background: rgba(255, 82, 82, 0.25); color: #ff5252; }
-
-  .action-title {
-    font-size: 1rem;
-    color: #ffffff;
-    margin: 0;
-  }
-  .action-explanation {
-    font-size: 0.85rem;
-    color: #c4cedc;
-    line-height: 1.4;
-    margin: 0;
-  }
-  .action-meta {
-    font-size: 0.78rem;
-    color: #9fb2c9;
-  }
-  .action-meta strong { color: #e8eef7; }
-  .action-meta em { color: #ff8b8b; font-style: normal; }
-
-  .action-procedure-box {
-    background: #171f2b;
-    border-radius: 6px;
-    padding: 10px 12px;
-    font-size: 0.8rem;
-    border: 1px solid #222d3d;
-  }
-  .proc-heading {
-    display: block;
-    font-weight: 700;
-    color: #65e7cf;
-    margin-bottom: 6px;
-    font-size: 0.75rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-  .proc-steps {
-    margin: 0 0 8px;
-    padding-left: 18px;
-    color: #c4cedc;
-  }
-  .proc-steps li {
-    margin-bottom: 4px;
-    line-height: 1.35;
-  }
-  .proc-expected {
-    font-size: 0.78rem;
-    color: #9fb2c9;
-    border-top: 1px dashed #2a3646;
-    padding-top: 6px;
-  }
-  .proc-expected strong {
-    color: #85c2ff;
-  }
-
-  /* Validation Workflow Styles (Phase C) */
-  .validation-procedures-list {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-  .validation-item-card {
-    background: #141b24;
-    border: 1px solid #2a3646;
-    border-radius: 8px;
-    padding: 14px 16px;
-  }
-  .val-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-    border-bottom: 1px solid #202b3a;
-    padding-bottom: 8px;
-  }
-  .val-title-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .val-title-row strong {
-    font-size: 0.95rem;
-    color: #ffffff;
-  }
-  .val-body {
-    display: grid;
-    grid-template-columns: 1fr 2fr;
-    gap: 16px;
-  }
-  @media (max-width: 800px) {
-    .val-body {
-      grid-template-columns: 1fr;
-    }
-  }
-  .val-subhead {
-    display: block;
-    font-size: 0.72rem;
-    font-weight: 700;
-    color: #85c2ff;
-    letter-spacing: 0.06em;
-    margin-bottom: 6px;
-  }
-  .val-evidence-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    font-size: 0.78rem;
-    color: #c4cedc;
-  }
-  .val-evidence-list li {
-    margin-bottom: 4px;
-  }
-  .val-none {
-    font-size: 0.78rem;
-    color: #64748b;
-    font-style: italic;
-    margin: 0;
-  }
-  .val-reasons {
-    font-size: 0.78rem;
-    color: #9fb2c9;
-    margin: 6px 0 0;
-    line-height: 1.35;
-  }
-  .val-steps-list {
-    margin: 0 0 8px;
-    padding-left: 18px;
-    font-size: 0.8rem;
-    color: #c4cedc;
-  }
-  .val-steps-list li {
-    margin-bottom: 4px;
-    line-height: 1.35;
-  }
-  .val-result-box {
-    background: #171f2b;
-    border-radius: 4px;
-    padding: 6px 10px;
-    font-size: 0.78rem;
-    color: #9fb2c9;
-  }
-  .val-result-box strong {
-    color: #65e7cf;
-  }
-
-  .steps-list {
-    margin: 0;
-    padding-left: 20px;
-    color: #c4cedc;
-    font-size: 0.9rem;
-  }
-  .steps-list li {
-    margin-bottom: 10px;
-    line-height: 1.4;
-  }
-  .steps-list strong {
-    color: #ffffff;
-  }
-
-  /* Matrix table styles */
-  .matrix-desc {
-    font-size: 0.78rem;
-    color: #85c2ff;
-    letter-spacing: 0.06em;
-    margin: 0 0 12px;
-  }
-  .table-container {
-    overflow-x: auto;
-  }
-  .matrix-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.88rem;
-    text-align: left;
-  }
-  .matrix-table th {
-    padding: 10px 12px;
-    background: #171f2b;
-    color: #9fb2c9;
-    font-size: 0.78rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-bottom: 1px solid #2a3646;
-  }
-  .matrix-table td {
-    padding: 12px;
-    border-bottom: 1px solid #1e2837;
-    vertical-align: top;
-  }
-  .matrix-row:hover {
-    background: rgba(255, 255, 255, 0.02);
-  }
-
-  .req-cell strong {
-    display: block;
-    color: #ffffff;
-    margin-bottom: 2px;
-  }
-  .req-name-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 4px;
-  }
-  .req-desc {
-    font-size: 0.8rem;
-    color: #9fb2c9;
-  }
-
-  .mini-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    font-size: 0.78rem;
-  }
-  .mini-list li {
-    margin-bottom: 4px;
-    line-height: 1.3;
-  }
-  .inv-item {
-    background: #171f2b;
-    padding: 4px 6px;
-    border-radius: 4px;
-    border: 1px solid #2a3646;
-  }
-  .inv-item.verified {
-    border-color: #3b5b54;
-  }
-  .inv-meta {
-    display: block;
-    font-size: 0.72rem;
-    color: #9fb2c9;
-  }
-  .muted-text {
-    color: #64748b;
-    font-size: 0.78rem;
-    font-style: italic;
-  }
-
-  .kind-tag, .prio-tag {
-    font-size: 0.72rem;
-    padding: 2px 8px;
-    border-radius: 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-  .kind-tag.hardware { background: #263345; color: #a5b7cf; }
-  .kind-tag.software { background: #1e3338; color: #65e7cf; }
-  .prio-tag.essential { background: #38252a; color: #ff9b9b; }
-  .prio-tag.optional { background: #222d3d; color: #9fb2c9; }
-
-  .assessment-badge {
-    display: inline-block;
-    padding: 4px 10px;
-    border-radius: 4px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    white-space: nowrap;
-  }
-  .assessment-badge.supported_by_evidence { background: rgba(101, 231, 207, 0.15); color: #65e7cf; border: 1px solid #65e7cf; }
-  .assessment-badge.possibly_supported { background: rgba(133, 194, 255, 0.15); color: #85c2ff; border: 1px solid #85c2ff; }
-  .assessment-badge.needs_validation { background: rgba(231, 200, 101, 0.15); color: #e7c865; border: 1px solid #e7c865; }
-  .assessment-badge.unknown { background: #1c2431; color: #9fb2c9; border: 1px solid #52637a; }
-  .assessment-badge.missing_or_not_detected { background: rgba(255, 139, 139, 0.15); color: #ff8b8b; border: 1px solid #ff8b8b; }
-  .assessment-badge.incompatible { background: rgba(255, 82, 82, 0.2); color: #ff5252; border: 1px solid #ff5252; }
-
-  .reason-note {
-    font-size: 0.76rem;
-    color: #9fb2c9;
-    margin-top: 4px;
-    line-height: 1.3;
-  }
-  .action-cell {
-    font-size: 0.82rem;
-    color: #e8eef7;
-  }
-
-  .manual-badge {
-    font-size: 0.72rem;
-    padding: 2px 6px;
-    border-radius: 4px;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .manual-badge.confirmed { background: rgba(101, 231, 207, 0.2); color: #65e7cf; }
-  .manual-badge.possible { background: rgba(231, 200, 101, 0.2); color: #e7c865; }
-  .manual-badge.missing { background: rgba(255, 139, 139, 0.2); color: #ff8b8b; }
-  .manual-badge.incompatible { background: rgba(255, 82, 82, 0.25); color: #ff5252; }
-  .manual-badge.unlinked { color: #52637a; }
-
-  /* Checklist Card */
-  .checklist-header {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 16px;
-  }
-  .progress-bar-container {
-    width: 200px;
-    height: 8px;
-    background: #171f2b;
-    border-radius: 999px;
-    overflow: hidden;
-    border: 1px solid #2a3646;
-  }
-  .progress-bar-fill {
-    height: 100%;
-    background: #65e7cf;
-    transition: width 0.2s ease;
-  }
-  .tasks-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .task-item {
-    background: #171f2b;
-    border: 1px solid #2a3646;
-    border-radius: 6px;
-    padding: 10px 14px;
-    transition: background 0.15s ease;
-  }
-  .task-item.completed {
-    border-color: #2e443f;
-    background: rgba(101, 231, 207, 0.03);
-  }
-  .task-label {
-    display: flex;
-    align-items: flex-start;
-    gap: 12px;
-    cursor: pointer;
-  }
-  .task-label input[type="checkbox"] {
-    margin-top: 4px;
-    cursor: pointer;
-    accent-color: #65e7cf;
-    width: 16px;
-    height: 16px;
-  }
-  .task-info {
-    flex: 1;
-  }
-  .task-title-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 2px;
-  }
-  .task-phase {
-    font-size: 0.72rem;
-    padding: 1px 6px;
-    border-radius: 3px;
-    background: #243040;
-    color: #9fb2c9;
-    text-transform: uppercase;
-  }
-  .completed-tag {
-    font-size: 0.72rem;
-    color: #65e7cf;
-    font-weight: 600;
-  }
-  .task-detail {
-    font-size: 0.82rem;
-    color: #9fb2c9;
-    margin: 2px 0 0;
-  }
-
-  .empty-text {
-    color: #7b8eac;
-    font-size: 0.88rem;
-    font-style: italic;
-    margin: 0;
-  }
-
-  .evidence-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .toggle-btn {
-    background: #171f2b;
-    border: 1px solid #3d4f66;
-    border-radius: 4px;
-    color: #65e7cf;
-    padding: 6px 12px;
-    font-size: 0.8rem;
-    cursor: pointer;
-  }
-  .toggle-btn:hover {
-    background: #202b3c;
-  }
-  .evidence-content {
-    margin-top: 14px;
-  }
-  .evidence-grid {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .evidence-pill {
-    background: #171f2b;
-    border: 1px solid #2a3646;
-    border-radius: 6px;
-    padding: 6px 10px;
-    font-size: 0.78rem;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-  }
-  .ev-cap {
-    font-weight: 700;
-    color: #ffffff;
-  }
-  .ev-state {
-    font-size: 0.68rem;
-    padding: 1px 6px;
-    border-radius: 3px;
-    text-transform: uppercase;
-  }
-  .ev-state.detected { background: rgba(101, 231, 207, 0.2); color: #65e7cf; }
-  .ev-state.not_detected { background: rgba(255, 139, 139, 0.2); color: #ff8b8b; }
-  .ev-state.incompatible { background: rgba(255, 82, 82, 0.2); color: #ff5252; }
-  .ev-val, .ev-ver {
-    color: #e7c865;
-  }
-  .ev-src {
-    color: #7b8eac;
-    font-size: 0.72rem;
-  }
+  .readiness > header { display: block; color: #e6eef6; font-size: 1rem; letter-spacing: normal; }
+  .readiness { display: grid; gap: 16px; max-width: 78rem; }
+  .intro h1 { margin: 0; font-size: clamp(2rem, 4vw, 3.3rem); letter-spacing: -.045em; }
+  .intro p, .panel p { color: #bfccda; line-height: 1.55; }
+  .panel { padding: clamp(16px, 2vw, 25px); background: #151e2b; border: 1px solid #354454; border-radius: 15px; }
+  .panel h2 { color: #eaf2fa; font-size: 1.25rem; margin: 0; }
+  .panel h3 { margin: 1rem 0 .35rem; font-size: 1rem; }
+  .section-head, .project-picker, .summary-counts { display: flex; justify-content: space-between; gap: 13px; align-items: center; flex-wrap: wrap; }
+  .project-picker>div { flex: 1 1 270px; }
+  .project-picker p { font-size: .9rem; margin-bottom: 0; }
+  label { display: block; margin-bottom: .5rem; font-weight: 600; }
+  select, button { font: inherit; padding: 8px 12px; border-radius: 7px; border: 1px solid #526476; }
+  select { color: #e5edf4; background: #0d1721; max-width: 100%; }
+  .project-picker select { width: 100%; }
+  button { background: #1b3337; color: #a3f5df; cursor: pointer; }
+  button.primary { background: #93e9d6; color: #0b2624; border-color: #93e9d6; font-weight: 650; }
+  button:disabled { opacity: .65; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 12px; margin: 16px 0 10px; }
+  .checks div { padding: 15px; background: #101923; border-radius: 9px; display: grid; gap: 6px; align-content: start; }
+  .checks button { margin-top: 5px; justify-self: start; }
+  .checks span, small, summary span, .section-head>span { color: #b5c2d4; font-size: .86rem; }
+  .status { padding: 5px 11px; background: #252c42; border-radius: 20px; color: #d7cbff; }
+  .next { border-left: 4px solid #a898e4; background: #1c2032; }
+  .next h3 { font-size: 1.2rem; }
+  details { overflow-wrap: anywhere; }
+  summary { cursor: pointer; line-height: 1.6; }
+  details[open]>summary { margin-bottom: .8rem; }
+  summary span { margin-left: .5rem; }
+  .requirement, .evidence, .task { border-top: 1px solid #334052; padding: .8rem 0; }
+  .task { display: flex; gap: .8rem; align-items: start; margin: .7rem 0 0; }
+  .task input { accent-color: #85dfc8; }
+  .task small, .evidence small { display: block; margin-top: .22rem; font-weight: 400; }
+  .summary-counts { justify-content: start; margin: .7rem 0; font-size: .9rem; }
+  .summary-counts b { color: #a8e8dc; }
+  .problem { color: #ffbfb5; }
 </style>
