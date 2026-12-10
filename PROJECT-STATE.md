@@ -1,5 +1,9 @@
 # DEV-MAN project state
 
+## Distribution roadmap
+
+- [ ] Once DEV-MAN is stable, ship an all-in-one installer. A new user should be able to install the app and its required runtime, launch it, and create their first project from a blank Home. Each user supplies their own accounts and project data. Verify this on a clean machine before distributing the installer.
+
 ## DEV-MAN DEVELOPMENT PAUSED — NOVEMBER 19, 2026
 
 **Completed:**
