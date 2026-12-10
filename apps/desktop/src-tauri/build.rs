@@ -8,7 +8,10 @@ fn main() {
             "builder_create_item", "builder_update_item",
             "builder_create_plan", "builder_set_task",
             "builder_set_decision",
+            "builder_get_parts", "builder_set_part", "builder_finish_build", "builder_list_restock", "builder_receive_part",
             "get_system_discovery",
+            "ai_list_models", "ai_chat", "ai_source_excerpt", "npu_latest_profile",
+            "open_provider_session", "paired_session", "drive_backup", "provider_brief_inbox",
         ]),
     )).expect("build desktop permissions");
 }

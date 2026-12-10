@@ -1211,7 +1211,20 @@ mod tests {
                 "builder::builder_create_plan",
                 "builder::builder_set_task",
                 "builder::builder_set_decision",
-                "system::get_system_discovery"
+                "builder::builder_get_parts",
+                "builder::builder_set_part",
+                "builder::builder_finish_build",
+                "builder::builder_list_restock",
+                "builder::builder_receive_part",
+                "system::get_system_discovery",
+                "ai::ai_list_models",
+                "ai::ai_chat",
+                "sessions::open_provider_session",
+                "paired::paired_session",
+                "backup::drive_backup",
+                "inbox::provider_brief_inbox",
+                "source::ai_source_excerpt",
+                "npu::npu_latest_profile"
             ]
         );
 
@@ -1221,7 +1234,12 @@ mod tests {
         assert!(devtools.contains(r#""permissions": ["allow-get-system-info", "allow-scan-tools", "allow-preview-install-plan"]"#));
         let builder = include_str!("../capabilities/main-builder.json");
         assert!(builder.contains(r#""allow-builder-create-item"#) && builder.contains(r#""allow-builder-set-decision"#));
-        for capability in [projects, devtools, builder] {
+        for permission in ["allow-builder-get-parts", "allow-builder-set-part", "allow-builder-finish-build", "allow-builder-list-restock", "allow-builder-receive-part"] {
+            assert!(builder.contains(permission));
+        }
+        let sessions = include_str!("../capabilities/provider-session.json");
+        assert!(sessions.contains(r#""permissions": ["allow-open-provider-session", "allow-paired-session", "allow-drive-backup", "allow-provider-brief-inbox"]"#));
+        for capability in [projects, devtools, builder, sessions] {
             assert!(capability.contains(r#""local": true"#) && capability.contains(r#""webviews": ["main"]"#));
             assert!(!capability.contains("windows") && !capability.contains("remote") && !capability.contains('*'));
             assert!(!capability.contains("core:") && !capability.contains("shell") && !capability.contains("fs:"));
@@ -1232,7 +1250,8 @@ mod tests {
             "get_system_info", "scan_tools", "preview_install_plan",
             "builder_list_templates", "builder_list_inventory", "builder_list_plans", "builder_get_plan",
             "builder_create_item", "builder_update_item", "builder_create_plan", "builder_set_task", "builder_set_decision",
-            "get_system_discovery"
+            "builder_get_parts", "builder_set_part", "builder_finish_build", "builder_list_restock", "builder_receive_part",
+            "get_system_discovery", "ai_list_models", "ai_chat", "ai_source_excerpt", "npu_latest_profile", "open_provider_session", "paired_session", "drive_backup", "provider_brief_inbox"
         ] {
             assert!(build.contains(&format!("\"{command}\"")));
         }
@@ -1246,6 +1265,23 @@ mod tests {
             assert!(!capability.contains("core:") && !capability.contains("shell") && !capability.contains("fs:"));
         }
         let config = include_str!("../tauri.conf.json");
-        assert!(config.contains(r#""capabilities": ["main-projects", "main-devtools", "main-builder", "main-system"]"#));
+        let ai = include_str!("../capabilities/main-ai.json");
+        assert!(ai.contains(r#""permissions": ["allow-ai-list-models", "allow-ai-chat"]"#));
+        assert!(ai.contains(r#""local": true"#) && ai.contains(r#""webviews": ["main"]"#));
+        assert!(!ai.contains("windows") && !ai.contains("remote") && !ai.contains('*'));
+        assert!(!ai.contains("core:") && !ai.contains("shell") && !ai.contains("fs:"));
+        let source = include_str!("../capabilities/main-source.json");
+        assert!(source.contains(r#""permissions": ["allow-ai-source-excerpt"]"#));
+        assert!(source.contains(r#""local": true"#) && source.contains(r#""webviews": ["main"]"#));
+        assert!(!source.contains("windows") && !source.contains("remote") && !source.contains('*'));
+        assert!(!source.contains("core:") && !source.contains("shell") && !source.contains("fs:"));
+        let npu = include_str!("../capabilities/main-npu.json");
+        assert!(npu.contains(r#""permissions": [
+    "allow-npu-latest-profile"
+  ]"#) || npu.contains(r#""permissions": ["allow-npu-latest-profile"]"#));
+        assert!(npu.contains(r#""local": true"#) && npu.contains(r#""webviews": ["main"]"#));
+        assert!(!npu.contains("windows") && !npu.contains("remote") && !npu.contains('*'));
+        assert!(!npu.contains("core:") && !npu.contains("shell") && !npu.contains("fs:"));
+        assert!(config.contains(r#""capabilities": ["main-projects", "main-devtools", "main-builder", "main-system", "main-ai", "main-source", "main-npu", "provider-session"]"#));
     }
 }

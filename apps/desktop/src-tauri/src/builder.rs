@@ -5,9 +5,9 @@ use devman_core::{
 };
 use devman_domain::{
     ProjectId,
-    builder::{BuilderValidation, Decision, InventoryDraft, MatchStatus, RecordId, template_id},
+    builder::{BuildStage, BuilderValidation, Decision, InventoryDraft, MatchStatus, RecordId, template_id},
 };
-use devman_storage::SqliteBuilderStore;
+use devman_storage::{PartCounts, SqliteBuilderStore};
 use serde::{Deserialize, Serialize};
 use std::{
     sync::Mutex,
@@ -541,6 +541,89 @@ pub fn builder_set_task(webview: tauri::Webview, state: tauri::State<'_, Builder
 pub fn builder_set_decision(webview: tauri::Webview, state: tauri::State<'_, BuilderState>, request: SetDecisionRequest) -> Result<()> {
     authorize(&webview)?;
     set_decision(&state, request)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartRequest {
+    project_id: String,
+    item_id: String,
+    planned: u32,
+    used: u32,
+    expected_planned: u32,
+    expected_used: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FinishRequest { project_id: String, stage: String }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReceiveRequest { project_id: String, item_id: String, received: u32, expected_received: u32 }
+
+#[derive(Serialize)]
+pub struct PartResponse { item_id: String, name: String, planned: u32, used: u32, received: u32 }
+
+impl From<devman_storage::ProjectPart> for PartResponse {
+    fn from(part: devman_storage::ProjectPart) -> Self {
+        Self { item_id: part.item.to_string(), name: part.name, planned: part.counts.planned, used: part.counts.used, received: part.received }
+    }
+}
+
+#[derive(Serialize)]
+pub struct BillResponse { stage: &'static str, parts: Vec<PartResponse> }
+
+#[derive(Serialize)]
+pub struct RestockResponse {
+    project_id: String,
+    template_name: String,
+    #[serde(flatten)] part: PartResponse,
+}
+
+#[tauri::command]
+pub fn builder_get_parts(webview: tauri::Webview, state: tauri::State<'_, BuilderState>, request: PlanRequest) -> Result<BillResponse> {
+    authorize(&webview)?;
+    let project = project_id(&request.project_id)?;
+    state.with(|store| {
+        let (stage, parts) = store.parts(project)?;
+        Ok(BillResponse { stage: stage.as_str(), parts: parts.into_iter().map(Into::into).collect() })
+    })
+}
+
+#[tauri::command]
+pub fn builder_set_part(webview: tauri::Webview, state: tauri::State<'_, BuilderState>, request: PartRequest) -> Result<()> {
+    authorize(&webview)?;
+    let project = project_id(&request.project_id)?;
+    let item = record_id(&request.item_id)?;
+    let expected = PartCounts { planned: request.expected_planned, used: request.expected_used };
+    let desired = PartCounts { planned: request.planned, used: request.used };
+    state.with(|store| Ok(store.set_part(project, item, expected, desired, now_micros()?)?))
+}
+
+#[tauri::command]
+pub fn builder_finish_build(webview: tauri::Webview, state: tauri::State<'_, BuilderState>, request: FinishRequest) -> Result<()> {
+    authorize(&webview)?;
+    let project = project_id(&request.project_id)?;
+    raw(&request.stage)?;
+    let stage = invalid(BuildStage::parse(&request.stage))?;
+    state.with(|store| Ok(store.finish_build(project, stage, now_micros()?)?))
+}
+
+#[tauri::command]
+pub fn builder_list_restock(webview: tauri::Webview, state: tauri::State<'_, BuilderState>) -> Result<Vec<RestockResponse>> {
+    authorize(&webview)?;
+    state.with(|store| Ok(store.restock()?.into_iter().map(|line| RestockResponse {
+        project_id: line.project.to_string(), template_name: line.template_name, part: line.part.into(),
+    }).collect()))
+}
+
+#[tauri::command]
+pub fn builder_receive_part(webview: tauri::Webview, state: tauri::State<'_, BuilderState>, request: ReceiveRequest) -> Result<()> {
+    authorize(&webview)?;
+    let project = project_id(&request.project_id)?;
+    let item = record_id(&request.item_id)?;
+    state.with(|store| Ok(store.receive_part(project, item, request.expected_received, request.received, now_micros()?)?))
 }
 
 #[cfg(test)]

@@ -1,3 +1,10 @@
+mod ai;
+mod sessions;
+mod paired;
+mod backup;
+mod inbox;
+mod source;
+mod npu;
 mod builder;
 mod devtools;
 mod projects;
@@ -27,10 +34,24 @@ fn main() {
             builder::builder_create_plan,
             builder::builder_set_task,
             builder::builder_set_decision,
-            system::get_system_discovery
+            builder::builder_get_parts,
+            builder::builder_set_part,
+            builder::builder_finish_build,
+            builder::builder_list_restock,
+            builder::builder_receive_part,
+            system::get_system_discovery,
+            ai::ai_list_models,
+            ai::ai_chat,
+            sessions::open_provider_session,
+            paired::paired_session,
+            backup::drive_backup,
+            inbox::provider_brief_inbox,
+            source::ai_source_excerpt,
+            npu::npu_latest_profile
         ])
         .setup(|app| {
             use tauri::Manager;
+            app.manage(inbox::DraftInbox::default());
             app.manage(projects::ProjectState::open());
             app.manage(builder::BuilderState::open());
             WebviewWindowBuilder::new(
