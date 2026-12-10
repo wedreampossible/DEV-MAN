@@ -202,6 +202,7 @@ fn storage_fixture_child() {
         "init" => init(), "reopen" => reopen(),
         "catalog_create" => catalog_create(), "catalog_builder" => catalog_builder(), "catalog_both" => catalog_both(),
         "rejected" => rejected(), "empty" => empty(),
+        "parts" => parts_lifecycle(),
         other => panic!("unknown fixture action {other}"),
     }
     println!("FIXTURE_OK:{action}");
@@ -216,7 +217,7 @@ fn builder_state_persists_across_restart() {
     private_file(&app(&root).join("builder.lock"));
     assert!(!catalog_db(&root).exists(), "the builder store must not create the project catalog");
     assert_eq!(number(&db, "PRAGMA application_id"), BUILDER_APPLICATION_ID);
-    assert_eq!(number(&db, "PRAGMA user_version"), 1);
+    assert_eq!(number(&db, "PRAGMA user_version"), 2);
     assert_eq!(number(&db, "SELECT count(*) FROM templates"), 7);
     child(&root, "reopen");
     assert_eq!(number(&db, "SELECT count(*) FROM templates"), 7);
@@ -268,5 +269,96 @@ fn builder_refuses_unknown_databases_unchanged() {
     fs::write(builder_db(&root), b"").unwrap();
     fs::set_permissions(builder_db(&root), fs::Permissions::from_mode(0o600)).unwrap();
     child(&root, "empty");
-    assert_eq!(number(&builder_db(&root), "PRAGMA user_version"), 1);
+    assert_eq!(number(&builder_db(&root), "PRAGMA user_version"), 2);
+}
+
+/// This exercises the same transaction entry points the desktop uses. Start
+/// with an existing, populated v1 bill-less plan and leave the catalog alone.
+fn parts_lifecycle() {
+    use devman_domain::builder::BuildStage;
+    use devman_storage::PartCounts;
+    let mut s = store(TIME + 50);
+    let project_id = project(PROJECT);
+    let a = record(UNKNOWN);
+    let b = record(ABSENT);
+    let counts = |planned, used| PartCounts { planned, used };
+    let qty = |s: &SqliteBuilderStore, id| {
+        s.inventory(true).unwrap().into_iter().find(|line| line.id == id).unwrap().draft.quantity
+    };
+
+    assert_eq!(s.plan(project_id).unwrap().unwrap().summary.tasks_done, 1);
+    assert_eq!(s.parts(project_id).unwrap().0, BuildStage::Planning);
+    assert!(s.parts(project_id).unwrap().1.is_empty());
+    assert!(s.set_part(project_id, record(SIMILAR), counts(0,0), counts(1,0), TIME).is_err()); // old software record
+    s.create_item(a, &draft("hardware","Standoff",4,true), TIME).unwrap();
+    s.create_item(b, &draft("hardware","Washer",1,true), TIME).unwrap();
+
+    s.set_part(project_id,a,counts(0,0),counts(3,1),TIME).unwrap();
+    s.set_part(project_id,a,counts(0,0),counts(3,1),TIME).unwrap(); // lost acknowledgement
+    assert_eq!(qty(&s,a),3);
+    assert!(s.set_part(project_id,a,counts(0,0),counts(4,1),TIME).is_err());
+    assert!(s.set_part(project_id,a,counts(3,1),counts(2,0),TIME).is_err());
+    assert!(s.restock().unwrap().is_empty());
+
+    s.set_part(project_id,b,counts(0,0),counts(2,0),TIME).unwrap();
+    assert!(s.finish_build(project_id,BuildStage::Built,TIME).is_err());
+    // The first line was in stock but the second was short. Both rollback.
+    assert_eq!((qty(&s,a),qty(&s,b)),(3,1));
+    assert_eq!(s.parts(project_id).unwrap().0,BuildStage::Planning);
+    assert!(s.restock().unwrap().is_empty());
+
+    s.set_part(project_id,b,counts(2,0),counts(1,0),TIME).unwrap();
+    s.finish_build(project_id,BuildStage::Built,TIME).unwrap();
+    s.finish_build(project_id,BuildStage::Built,TIME).unwrap();
+    assert_eq!((qty(&s,a),qty(&s,b)),(1,0));
+    assert_eq!(s.restock().unwrap().len(),2);
+    assert!(s.set_part(project_id,a,counts(3,3),counts(4,3),TIME).is_err());
+
+    s.receive_part(project_id,a,0,1,TIME).unwrap();
+    s.receive_part(project_id,a,0,1,TIME).unwrap();
+    assert!(s.receive_part(project_id,a,0,2,TIME).is_err());
+    assert!(s.receive_part(project_id,a,1,4,TIME).is_err());
+    assert_eq!(qty(&s,a),2);
+    s.finish_build(project_id,BuildStage::Sold,TIME).unwrap();
+    s.finish_build(project_id,BuildStage::Built,TIME).unwrap(); // late duplicate
+    drop(s);
+
+    let mut s=store(TIME+100);
+    assert_eq!(s.parts(project_id).unwrap().0,BuildStage::Sold);
+    let restock=s.restock().unwrap();
+    assert_eq!(restock.len(),2);
+    let line=restock.iter().find(|r| r.part.item==a).unwrap();
+    assert_eq!((line.part.counts.used,line.part.received),(3,1));
+    s.receive_part(project_id,a,1,3,TIME).unwrap();
+    s.receive_part(project_id,b,0,1,TIME).unwrap();
+    assert!(s.restock().unwrap().is_empty());
+    assert_eq!((qty(&s,a),qty(&s,b)),(4,1));
+
+    let other=project(OTHER_PROJECT);
+    s.create_plan(other,TEMPLATE,TIME).unwrap();
+    s.set_part(other,a,counts(0,0),counts(1,0),TIME).unwrap();
+    s.finish_build(other,BuildStage::Sold,TIME).unwrap();
+    assert_eq!(qty(&s,a),3);
+    let lines=s.restock().unwrap();
+    assert_eq!(lines.len(),1);
+    assert_eq!(lines[0].project,other);
+}
+
+#[test]
+fn migrate_populated_v1_and_track_project_stock_exactly_once() {
+    let root=root("builder_parts_migration");
+    child(&root,"catalog_create");
+    child(&root,"catalog_builder");
+    let old_catalog=fs::read(catalog_db(&root)).unwrap();
+    let db=builder_db(&root);
+    // The additive v2 migration only adds this table, its index, and the
+    // stage column. Strip those from the fixture to reproduce a populated v1.
+    let c=Connection::open(&db).unwrap();
+    c.execute_batch("DROP TABLE project_parts; ALTER TABLE plans DROP COLUMN build_stage; PRAGMA user_version=1;").unwrap();
+    drop(c);
+    child(&root,"parts");
+    assert_eq!(number(&db,"PRAGMA user_version"),2);
+    assert_eq!(number(&db,"SELECT count(*) FROM events WHERE action='received'"),3);
+    assert_eq!(number(&db,"SELECT count(*) FROM pragma_foreign_key_check"),0);
+    assert_eq!(fs::read(catalog_db(&root)).unwrap(),old_catalog);
 }

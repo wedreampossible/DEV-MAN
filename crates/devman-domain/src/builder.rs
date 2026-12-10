@@ -22,7 +22,7 @@ impl Field {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BuilderValidation {
     Empty(Field), TooLong(Field), ControlCharacter(Field),
-    Quantity, Kind, Verification, Decision, RecordId, TemplateId,
+    Quantity, Kind, Verification, Decision, Stage, RecordId, TemplateId,
 }
 impl fmt::Display for BuilderValidation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -34,6 +34,7 @@ impl fmt::Display for BuilderValidation {
             Self::Kind => f.write_str("kind must be hardware or software"),
             Self::Verification => f.write_str("verification must be unverified or verified"),
             Self::Decision => f.write_str("decision must be confirmed or incompatible"),
+            Self::Stage => f.write_str("build stage must be planning, built, or sold"),
             Self::RecordId => f.write_str("record ID must be exactly 32 lowercase hex digits and not all zero"),
             Self::TemplateId => f.write_str("template ID must be 1..=64 lowercase letters, digits or hyphens"),
         }
@@ -84,6 +85,7 @@ macro_rules! text_enum {
     };
 }
 text_enum!(ComponentKind, Kind, Hardware => "hardware", Software => "software");
+text_enum!(BuildStage, Stage, Planning => "planning", Built => "built", Sold => "sold");
 // Whether the owner has checked that the inventory record describes the real item.
 text_enum!(Verification, Verification, Unverified => "unverified", Verified => "verified");
 // A manual, per-requirement owner decision. There is no automatic decision.

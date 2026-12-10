@@ -9,6 +9,7 @@ use std::{env, fs::{self, File, Metadata, OpenOptions, DirBuilder, TryLockError}
     path::{Path, PathBuf, Component}, time::Duration};
 
 mod builder;
+pub use builder::parts::{PartCounts, ProjectPart, RestockPart};
 pub use builder::{MAX_INVENTORY_ITEMS, MAX_LISTED_PLANS, SqliteBuilderStore};
 
 type Result<T> = std::result::Result<T,E>;

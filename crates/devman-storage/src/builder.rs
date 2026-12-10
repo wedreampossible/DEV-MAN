@@ -4,6 +4,7 @@
 //!
 //! Schema changes are additive, ordered `MIGRATIONS` selected by `user_version`.
 //! A database written by a newer DEV-MAN is refused and left untouched.
+pub mod parts;
 use super::*;
 use devman_core::builder::{BuilderError, InventoryItem, Link, Plan, PlanRequirement, PlanSummary, PlanTask,
     StoredRequirement, StoredTask, StoredTemplate, Template, templates};
@@ -125,7 +126,20 @@ CREATE TABLE events (
     action TEXT NOT NULL
 ) STRICT;
 ";
-const MIGRATIONS: [&str; 1] = [V1];
+const V2: &str = "
+ALTER TABLE plans ADD COLUMN build_stage TEXT NOT NULL DEFAULT 'planning'
+    CHECK(build_stage IN ('planning','built','sold'));
+CREATE TABLE project_parts (
+    project_id BLOB NOT NULL REFERENCES plans(project_id),
+    item_id BLOB NOT NULL REFERENCES inventory_items(id),
+    planned INTEGER NOT NULL CHECK(planned BETWEEN 1 AND 1000000),
+    used INTEGER NOT NULL CHECK(used BETWEEN 0 AND planned),
+    received INTEGER NOT NULL DEFAULT 0 CHECK(received BETWEEN 0 AND used),
+    PRIMARY KEY(project_id,item_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX project_parts_item ON project_parts(item_id);
+";
+const MIGRATIONS: [&str; 2] = [V1, V2];
 
 const UNCERTAIN: BuilderError = BuilderError::Store(E::Uncertain);
 const INTEGRITY: BuilderError = BuilderError::Store(E::Integrity);
@@ -407,6 +421,11 @@ impl SqliteBuilderStore {
         self.writing(|c| {
             let current = one_item(c, id)?;
             if current.revision != expected_revision { return Err(BuilderError::Conflict("inventory item changed since it was loaded")); }
+            if current.draft.kind != draft.kind && read(c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM project_parts WHERE item_id=?1)", params![id.as_bytes().as_slice()], |r| r.get::<_, bool>(0)
+            ))? {
+                return Err(BuilderError::Conflict("a part assigned to a build must keep its hardware type"));
+            }
             if current.draft == *draft && current.retired == retired { return Ok(current); }
             let revision = current.revision.checked_add(1).ok_or(BuilderError::Conflict("inventory item has too many revisions"))?;
             insert_revision(c, id, revision, draft, retired, now)?;
