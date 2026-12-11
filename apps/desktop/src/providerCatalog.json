@@ -1,5 +1,6 @@
 [
-  {"id":"lumo","name":"Proton Lumo","account":"Sign in with your Proton account in Lumo. Use Lumo Desktop to connect DEV-MAN.","chat":"https://lumo.proton.me/","client":"Lumo Desktop","setup":"https://proton.me/lumo/download"},
+  {"id":"lumo","name":"Proton Lumo","account":"Sign in with your Proton account in Lumo. Use Lumo Desktop or Lumo Code CLI to connect DEV-MAN.","chat":"https://lumo.proton.me/","client":"Lumo Desktop","setup":"https://proton.me/lumo/download"},
+  {"id":"lumo_code","name":"Proton Lumo Code CLI","account":"Sign in with Proton in your browser or use local Ollama. Connects DEV-MAN and Development Library via ~/.lumo/mcp.json.","chat":"https://lumo.proton.me/","client":"Lumo Code CLI","setup":"https://proton.me/lumo"},
   {"id":"gemini","name":"Google Gemini","account":"Use your Google account in Gemini. For the project terminal, choose Google sign-in in Antigravity.","chat":"https://gemini.google.com/app","client":"Google Antigravity","setup":"https://antigravity.google/docs/cli/tutorial/"},
   {"id":"codex","name":"ChatGPT","account":"Use the ChatGPT account associated with your plan in ChatGPT or Codex.","chat":"https://chatgpt.com/","client":"Codex","setup":"https://developers.openai.com/codex/cli/"},
   {"id":"grok","name":"Grok","account":"Sign in to Grok with the account that holds your plan. Grok Build handles its own authorization.","chat":"https://grok.com/","client":"Grok Build","setup":"https://x.ai/build"},

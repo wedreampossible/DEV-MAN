@@ -72,6 +72,21 @@ class PackageTests(unittest.TestCase):
         with patch.object(lumo.subprocess, "run", return_value=bad), self.assertRaisesRegex(lumo.SetupError, "identity"):
             lumo.verify_deb(Path("/tmp/test.deb"), "0.5.11")
 
+    def test_lumo_code_cli_detected_alongside_desktop(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            cli = base / ".local/bin/lumo"
+            cli.parent.mkdir(parents=True)
+            cli.touch(mode=0o755)
+            with patch.object(Path, "home", return_value=base), \
+                 patch.object(lumo, "installed", return_value=True), \
+                 patch.object(lumo, "supported", return_value=True):
+                report = lumo.inspect()
+                self.assertTrue(report.installed)
+                self.assertTrue(report.cli_installed)
+                self.assertEqual(report.cli_path, str(cli))
+                self.assertIn("Lumo Code CLI", report.message)
+
 
 if __name__ == "__main__":
     unittest.main()

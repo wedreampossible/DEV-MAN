@@ -26,6 +26,8 @@ pub struct Opened {
     workspace: Option<PathBuf>,
     installed: Option<bool>,
     supported: Option<bool>,
+    cli_installed: Option<bool>,
+    cli_path: Option<PathBuf>,
 }
 
 fn local_executable(home: &Path, name: &str) -> Option<PathBuf> {
@@ -120,7 +122,7 @@ fn launch(request: SessionRequest) -> Result<Opened, String> {
         return Ok(Opened { message: "Opened Lumo Desktop.".into(), connector_argument: Some(tools.join("server.mjs")), coding_connector: Some(tools.join("coding-server.mjs")), workspace: Some(project_folder()?), ..Default::default() });
     }
     let name = match request.provider.as_str() {
-        "codex" => "codex", "openai_api" => "node", "gemini" => "agy", "grok" => "grok",
+        "lumo_code" => "lumo", "codex" => "codex", "openai_api" => "node", "gemini" => "agy", "grok" => "grok",
         "claude" => "claude", "github" => "copilot", "mistral" => "vibe", "kimi" => "kimi",
         "qwen" => "qwen", "meta" => "muse", _ => return Err("Use Code in chat for this provider.".into())
     };

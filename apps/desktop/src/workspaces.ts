@@ -7,7 +7,7 @@ export const destinations = [
   { name: 'Project Command Center', label: 'Project checkup', icon: 'check', group: 'Tools', search: 'readiness progress validation requirements' },
   { name: 'System Intelligence', label: 'This computer', icon: 'monitor', group: 'Tools', search: 'RAM CPU GPU hardware storage discover' },
   { name: 'Development Tools', label: 'Development Tools', icon: 'tools', group: 'Tools', search: 'installed software IDE SDK developer check' },
-  { name: 'Evidence & Backups', label: 'Evidence & Backups', icon: 'folder', group: 'Tools', search: 'Google Drive backup sync restore verify copies schedule' },
+  { name: 'Evidence & Backups', label: 'DEV-MAN SYNC', icon: 'folder', group: 'Tools', search: 'DEV-MAN SYNC QR share Nextcloud off-grid USB Google Drive backup sync restore verify copies schedule' },
   { name: 'Workspace guide', label: 'Workspace guide', icon: 'book', group: 'Learn', search: 'beginner learn tutorial help sign in safety upcoming features' },
   { name: 'Firmware & Source', label: 'Firmware & Source', icon: 'layers', group: 'Preview', search: 'upstream releases' },
   { name: 'Jobs & Approvals', label: 'Jobs & Approvals', icon: 'check', group: 'Preview', search: 'automation planned' },

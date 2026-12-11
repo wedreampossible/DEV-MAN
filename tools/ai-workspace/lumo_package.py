@@ -34,6 +34,8 @@ class Report:
     installed: bool
     supported: bool
     message: str
+    cli_installed: bool = False
+    cli_path: str | None = None
 
 
 def trusted_url(url):
@@ -84,15 +86,32 @@ def supported():
     return arch.returncode == 0 and arch.stdout.strip() == b"amd64"
 
 
+def cli_executable():
+    home = Path.home()
+    for path in (home / ".local/bin/lumo", Path("/usr/local/bin/lumo"), Path("/usr/bin/lumo")):
+        if path.is_file() and os.access(path, os.X_OK):
+            return path
+    return None
+
+
 def inspect():
     present, compatible = installed(), supported()
-    if present:
+    cli = cli_executable()
+    cli_present = cli is not None
+    cli_str = str(cli) if cli is not None else None
+    if present and cli_present:
+        message = "Lumo Desktop and Lumo Code CLI are installed."
+    elif present:
         message = "Lumo Desktop is installed."
+    elif compatible and cli_present:
+        message = "Lumo Code CLI is installed; Lumo Desktop is available to install on this computer."
     elif compatible:
         message = "Lumo Desktop is available to install on this computer."
+    elif cli_present:
+        message = "Lumo Code CLI is installed. Automatic Lumo Desktop installation supports 64-bit Intel and AMD Debian or Ubuntu systems with APT and PolicyKit."
     else:
         message = "Automatic installation supports 64-bit Intel and AMD Debian or Ubuntu systems with APT and PolicyKit. You can still open Lumo in a browser."
-    return Report(present, compatible, message)
+    return Report(present, compatible, message, cli_installed=cli_present, cli_path=cli_str)
 
 
 @contextlib.contextmanager

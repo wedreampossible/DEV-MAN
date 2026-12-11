@@ -4,5 +4,5 @@
   "description": "Open official provider sessions and receive a reviewed draft in the local main window.",
   "local": true,
   "webviews": ["main"],
-  "permissions": ["allow-open-provider-session", "allow-paired-session", "allow-drive-backup", "allow-provider-brief-inbox"]
+  "permissions": ["allow-open-provider-session", "allow-paired-session", "allow-drive-backup", "allow-sync-hub", "allow-provider-brief-inbox"]
 }

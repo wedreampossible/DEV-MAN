@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
 
-  type Report = { message: string; installed?: boolean; supported?: boolean };
+  type Report = { message: string; installed?: boolean; supported?: boolean; cli_installed?: boolean; cli_path?: string };
   type Action = 'inspect' | 'install';
   let packageInfo = $state<Report>();
   let problem = $state('');
@@ -80,9 +80,12 @@
 
 <section class="lumo-package" aria-label="Lumo Desktop installation">
   <div>
-    <h3>Lumo Desktop</h3>
+    <h3>Lumo Desktop &amp; Lumo Code CLI</h3>
     <p role="status">{installing ? 'Downloading and verifying Lumo. Your system installer may ask for administrator approval.' :
       checking ? 'Checking this computer…' : packageInfo?.message ?? 'Installation status unavailable.'}</p>
+    {#if packageInfo?.cli_installed && packageInfo.cli_path}
+      <p class="cli-note">Lumo Code CLI detected at <code>{packageInfo.cli_path}</code></p>
+    {/if}
     {#if problem}<p class="error" role="alert">{problem}</p>{/if}
   </div>
   <div class="actions">
