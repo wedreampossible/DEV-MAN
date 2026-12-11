@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DEV-MAN Workstation Setup
+GenericName=Workstation Bootstrap Wizard
+Comment=One-click setup for DEV-MAN, DEV-CLOUD, GPU/Ollama detection, and verified Drive restore
+Exec=/usr/bin/devman-workstation-setup
+Icon=devman-workstation-setup
+Terminal=false
+Categories=Development;
+StartupNotify=true

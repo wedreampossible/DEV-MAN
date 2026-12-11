@@ -1,0 +1,37 @@
+#!/bin/sh
+set -e
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+fi
+
+# Install a trusted Desktop shortcut and launch the GUI wizard for the active graphical user.
+TARGET_USER="${SUDO_USER:-}"
+if [ -z "$TARGET_USER" ] && [ -n "${PKEXEC_UID:-}" ]; then
+  TARGET_USER="$(getent passwd "$PKEXEC_UID" | cut -d: -f1 || true)"
+fi
+
+if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
+  USER_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6 || true)"
+  USER_UID="$(id -u "$TARGET_USER" 2>/dev/null || true)"
+  if [ -n "$USER_HOME" ] && [ -d "$USER_HOME/Desktop" ]; then
+    cp -f /usr/share/applications/devman-workstation-setup.desktop "$USER_HOME/Desktop/DEV-MAN Workstation Setup.desktop"
+    chown "$TARGET_USER:$TARGET_USER" "$USER_HOME/Desktop/DEV-MAN Workstation Setup.desktop"
+    chmod 0755 "$USER_HOME/Desktop/DEV-MAN Workstation Setup.desktop"
+    if [ -n "$USER_UID" ] && [ -S "/run/user/$USER_UID/bus" ] && command -v gio >/dev/null 2>&1; then
+      su -s /bin/sh "$TARGET_USER" -c "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus gio set '$USER_HOME/Desktop/DEV-MAN Workstation Setup.desktop' metadata::trusted true" >/dev/null 2>&1 || true
+    fi
+  fi
+  if [ -n "$USER_UID" ] && [ -d "/run/user/$USER_UID" ]; then
+    WAYLAND_SOCK="$(ls "/run/user/$USER_UID"/wayland-* 2>/dev/null | head -n 1 | xargs -r basename || true)"
+    if [ -n "$WAYLAND_SOCK" ] || [ -S "/tmp/.X11-unix/X0" ]; then
+      nohup su -s /bin/sh "$TARGET_USER" -c "DISPLAY=:0 WAYLAND_DISPLAY=$WAYLAND_SOCK XDG_RUNTIME_DIR=/run/user/$USER_UID DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus /usr/bin/devman-workstation-setup" </dev/null >/dev/null 2>&1 &
+    fi
+  fi
+fi
+
+exit 0

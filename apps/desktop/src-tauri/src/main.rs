@@ -45,6 +45,7 @@ fn main() {
             sessions::open_provider_session,
             paired::paired_session,
             backup::drive_backup,
+            backup::sync_hub,
             inbox::provider_brief_inbox,
             source::ai_source_excerpt,
             npu::npu_latest_profile

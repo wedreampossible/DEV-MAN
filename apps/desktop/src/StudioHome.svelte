@@ -128,6 +128,7 @@
       <button class="secondary" onclick={startBrief}>Draft a project brief <StudioIcon name="arrow" size={15}/></button>
     </div>
     {#each [
+      ['Evidence & Backups','folder','DEV-MAN SYNC & QR Share','Sync Google Drive & Nextcloud, share a project by QR, or prepare an Off-Grid USB.'],
       ['AI Collaboration','spark','AI Collaboration','Open chats, local models and coding clients.'],
       ['Development Tools','tools','Check installed tools','See which developer tools are available on this computer.'],
       ['Project Command Center','check','Check build readiness','Review requirements and decide what to test next.']
