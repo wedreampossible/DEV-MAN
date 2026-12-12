@@ -339,6 +339,14 @@ _MUX_DAEMON_CODE = r"""
 import fcntl, json, os, socket, subprocess, sys, tempfile, threading, time
 from datetime import datetime, timezone
 from pathlib import Path
+for _cand in (
+    os.environ.get("DEVOPS_BACKEND_DIR", ""),
+    str(Path.home() / "DEV-MAN" / "tools" / "dev-ops" / "backend"),
+    str(Path.home() / "DEV-NODE" / "Tools"),
+):
+    if _cand and _cand not in sys.path:
+        sys.path.insert(0, _cand)
+import devops_config
 from pubsub import pub
 import meshtastic
 import meshtastic.serial_interface
@@ -680,6 +688,7 @@ def run_mux_daemon() -> int:
     if not RF_VENV_PYTHON.is_file():
         print(f"Missing {RF_VENV_PYTHON}", file=sys.stderr)
         return 1
+    os.environ["DEVOPS_BACKEND_DIR"] = str(Path(__file__).resolve().parent)
     os.execv(str(RF_VENV_PYTHON), [str(RF_VENV_PYTHON), "-c", _MUX_DAEMON_CODE])
     return 0
 
