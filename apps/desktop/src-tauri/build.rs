@@ -11,7 +11,7 @@ fn main() {
             "builder_get_parts", "builder_set_part", "builder_finish_build", "builder_list_restock", "builder_receive_part",
             "get_system_discovery",
             "ai_list_models", "ai_chat", "ai_source_excerpt", "npu_latest_profile",
-            "open_provider_session", "paired_session", "drive_backup", "sync_hub", "provider_brief_inbox",
+            "open_provider_session", "paired_session", "drive_backup", "sync_hub", "provider_brief_inbox", "rf_lab",
         ]),
     )).expect("build desktop permissions");
 }

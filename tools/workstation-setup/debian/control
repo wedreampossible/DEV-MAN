@@ -1,5 +1,5 @@
 Package: devman-workstation-setup
-Version: 1.1.0
+Version: 1.2.0
 Section: devel
 Priority: optional
 Architecture: all
@@ -9,8 +9,9 @@ Recommends: gir1.2-gtk-3.0, rclone, gh, nextcloud-desktop, nodejs, cargo, rustc,
 Description: One-click graphical DEV-MAN workstation setup wizard for Kubuntu and Debian
  Installs the DEV-MAN Workstation Setup desktop launcher and click-only GUI
  wizard for DEV-DAD (RTX 5080 16 GB), DEV-SON (RTX 3070 Ti 8 GB), and DEV-NODE
- (Pi 5 arm64). Detects GPU VRAM for Ollama model tiers, sets the default
- browser, installs verified Lumo Code CLI and badged Antigravity/Lumo KDE
- launchers, configures Google Drive in safe Pull-Only Replica Mode
- (scope=drive.readonly, zero backup timers), verifies SHA-256 backups, restores
- SQLite catalogs, registers MCP servers, and launches Open DEV-MAN.
+ (Pi 5 arm64). Detects GPU VRAM for Ollama model tiers, installs verified
+ DEV-NODE Field Ops AppImage + live Tailscale :18443 8-radio stream & :11434
+ RTX 5080 endpoints, registers development-library, dev-man-workspace, and
+ dev-node-telemetry MCPs across agy, lumo, codex, and copilot, enforces safe
+ Pull-Only Replica Google Drive safety (scope=drive.readonly), and launches
+ Open DEV-MAN.

@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)"
 DIST_DIR="$SCRIPT_DIR/dist"
-PKG_NAME="devman-workstation-setup_1.1.0_all.deb"
+PKG_NAME="devman-workstation-setup_1.2.0_all.deb"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -32,6 +32,8 @@ mkdir -p "$DIST_DIR"
 find "$STAGE" -type d -exec chmod 0755 {} +
 dpkg-deb --root-owner-group --build "$STAGE" "$DIST_DIR/$PKG_NAME"
 (cd "$DIST_DIR" && sha256sum "$PKG_NAME" > "$PKG_NAME.sha256")
+mkdir -p "$REPO_ROOT/dist/workstation-setup"
+cp -f "$DIST_DIR/$PKG_NAME" "$DIST_DIR/$PKG_NAME.sha256" "$REPO_ROOT/dist/workstation-setup/"
 
 echo "=== dpkg-deb --info ==="
 dpkg-deb --info "$DIST_DIR/$PKG_NAME"
