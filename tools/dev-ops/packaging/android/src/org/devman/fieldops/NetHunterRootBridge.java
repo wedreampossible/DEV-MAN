@@ -35,11 +35,16 @@ public final class NetHunterRootBridge {
     };
 
     public static boolean isRootAvailableQuick() {
+        boolean suBinaryPresent = false;
         for (String p : new String[]{"/system/bin/su", "/system/xbin/su", "/sbin/su", "/debug_ramdisk/su", "/data/adb/ksu/bin/su", "/data/adb/ap/bin/su"}) {
-            if (new File(p).exists()) return true;
+            if (new File(p).exists()) {
+                suBinaryPresent = true;
+                break;
+            }
         }
-        String res = execRoot("id -u", 3);
-        return res.trim().equals("0");
+        if (!suBinaryPresent) return false;
+        String res = execRoot("id -u", 2);
+        return "0".equals(res.trim());
     }
 
     public static String detectChrootPath() {
@@ -48,8 +53,11 @@ public final class NetHunterRootBridge {
                 return c;
             }
         }
-        String probed = execRoot("for d in /data/local/nhsystem/kali* /data/local/nhsystem/kalifs; do [ -d \"$d/usr/bin\" ] && echo \"$d\" && break; done", 4).trim();
-        return probed.isEmpty() ? null : probed.split("\\r?\\n")[0].trim();
+        if (!isRootAvailableQuick()) return null;
+        String probed = execRoot("for d in /data/local/nhsystem/kali* /data/local/nhsystem/kalifs; do [ -d \"$d/usr/bin\" ] && echo \"$d\" && break; done", 3).trim();
+        if (probed.isEmpty()) return null;
+        String first = probed.split("\\r?\\n")[0].trim();
+        return first.startsWith("/data/local/") ? first : null;
     }
 
     public static String execRoot(String shellCmd, int timeoutSec) {

@@ -20,7 +20,32 @@ final class EndpointSettings {
         while (clean.endsWith("/")) {
             clean = clean.substring(0, clean.length() - 1);
         }
-        return clean.isEmpty() ? fallback : clean;
+        if (clean.isEmpty()) return fallback;
+        if (clean.regionMatches(true, 0, "https://", 0, 8)) {
+            String rest = clean.substring(8);
+            int slashIdx = rest.indexOf('/');
+            String auth = slashIdx >= 0 ? rest.substring(0, slashIdx) : rest;
+            int colonIdx = auth.lastIndexOf(':');
+            String host = colonIdx > 0 ? auth.substring(0, colonIdx) : auth;
+            if (isBareIpv4(host)) {
+                clean = "http://" + rest;
+            }
+        }
+        return clean;
+    }
+
+    private static boolean isBareIpv4(String host) {
+        if (host == null || host.isEmpty()) return false;
+        int dots = 0;
+        for (int i = 0; i < host.length(); i++) {
+            char ch = host.charAt(i);
+            if (ch == '.') {
+                dots++;
+            } else if (ch < '0' || ch > '9') {
+                return false;
+            }
+        }
+        return dots == 3;
     }
 
     static String extractHost(String rawUrl) {
@@ -35,8 +60,15 @@ final class EndpointSettings {
     }
 
     static String serviceUrl(String nasBaseUrl, int port, String suffixPath) {
-        String host = extractHost(nasBaseUrl);
+        String c = clean(nasBaseUrl, DEFAULT_NAS_URL);
+        boolean https = c.startsWith("https://");
+        String host = extractHost(c);
         String suffix = (suffixPath == null || suffixPath.isEmpty()) ? "" : suffixPath;
+        if (https) {
+            if (port == 8444) return "https://" + host + suffix;
+            if (port == 8096) return "https://" + host + ":8443" + suffix;
+            return "https://" + host + ":" + port + suffix;
+        }
         return "http://" + host + ":" + port + suffix;
     }
 }

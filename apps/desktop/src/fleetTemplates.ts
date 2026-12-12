@@ -50,11 +50,11 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
   {
     id: 'dev-nas',
     name: 'DEV-NAS',
-    hardware: 'Intel NUC11PAHi5 · 11th Gen Core i5-1135G7 · Intel Iris Xe Graphics · 16 GB RAM · 233 GiB ext4 SSD + External Media Drive',
+    hardware: 'Intel NUC11PAHi5 · 11th Gen Core i5-1135G7 · Intel Iris Xe Graphics · 16 GB RAM · 233 GiB ext4 SSD + 874 GiB /srv/dev-nas Vault',
     os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma Wayland)',
-    role: 'Always-on Pull-Only Google Drive replica, local NAS/archive target, DEV-OPS :18443 live 8-radio stream + DEV-DAD :11434 RTX 5080 AI viewer (Intel Iris Xe integrated-GPU profile via devman-workstation-setup v1.3.3 — skips local CUDA), Jellyfin QuickSync streamer (:8096), Aria2/AriaNg + qBittorrent download manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV vault (:8088), Nextcloud Hub (:8444), OpenWrt DEV-ROUTER controller, and :18445 health bridge.',
+    role: 'Always-on Pull-Only Google Drive replica, 874 GiB /srv/dev-nas vault, DEV-OPS :18443 live 8-radio stream + DEV-DAD :11434 RTX 5080 AI viewer (Intel Iris Xe integrated-GPU profile via devman-workstation-setup v1.3.3 — skips local CUDA), Jellyfin QuickSync streamer (:8096), MiniDLNA (:8200), Aria2/AriaNg + qBittorrent download manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV vault (:8088), Nextcloud Hub (:8444) + 5 tailnet-only Tailscale Serve HTTPS tunnels, OpenWrt DEV-ROUTER controller, Android Platform Tools 36.0.0 + SDK + scrcpy 5.1 build station, and :18445 health bridge.',
     syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 devman-drive-backup.* upload timers). External media drives are inspected read-only and never formatted or repartitioned; endpoints and secrets live strictly in local 0600 config files.',
-    defaultStatus: 'IN PROGRESS',
+    defaultStatus: 'DONE',
   },
   {
     id: 'dev-node',
@@ -83,6 +83,15 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     syncRule: 'Phone data, EFS/partition dumps, and NetHunter chroot backups stay strictly local and NEVER sync to cloud or Git. Play Integrity spoofing permanently excluded.',
     defaultStatus: 'IN PROGRESS',
   },
+  {
+    id: 'oneplus-15',
+    name: 'OnePlus 15 (LTE + Tailscale Fleet Companion)',
+    hardware: 'OnePlus 15 (CPH2749 / OP611FL1 · Android 16 · Kernel 6.12 GKI · Active Slot A)',
+    os: 'Android 16 + official Tailscale VPN + Nextcloud + DEV-OPS v2.4.0 + DEV-NET Mobile v0.3.0',
+    role: 'Verified cellular 5G/LTE + Tailscale and DEV-ROUTER-5ghz Wi-Fi fleet companion proven end-to-end (0 Wi-Fi / 0 adb reverse over LTE) against DEV-NAS Nextcloud Hub (WebDAV upload/download SHA-256 match), Jellyfin, FileBrowser, Aria2, DEV-CLOUD, DEV-NODE 8/8 radios, and DEV-DAD 5 RTX 5080 models, plus read-only DEV-RESTORE Target #4 hardware preflight.',
+    syncRule: 'Read-only preflight metadata and phone backups stay strictly local in ~/.config/devman/ (0600) and ~/Phone-Backups (0700, DO-NOT-SYNC) and NEVER sync to Git, Drive, or DEV-CLOUD. Play Integrity spoofing permanently excluded.',
+    defaultStatus: 'DONE',
+  },
 ];
 
 export const FLEET_TOOLS: FleetToolEntry[] = [
@@ -101,8 +110,8 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     details: [
       'Media Streaming: Jellyfin (:8096) with /dev/dri Intel Iris Xe VA-API hardware transcoding + MiniDLNA (:8200) UPnP',
       'Download Stack: Authenticated Aria2 RPC (:6800) + pre-wired AriaNg (:6880) + Aria2 Explorer Chrome integration + qBittorrent (:8085)',
-      'Sharing & Remote Tunnel: SMB2/3 + WSDD + Avahi mDNS, LAN/Tailscale NFSv4, hardened SFTP, FileBrowser/WebDAV (:8088), Syncthing (:8384), and Nextcloud Hub (:8444, 16G uploads)',
-      'OpenWrt DEV-ROUTER: Dual-band DEV-ROUTER-2.4ghz & DEV-ROUTER-5ghz live + physical WAN port DHCP/flow-offload armed for 1 Gbps Spectrum',
+      'Sharing & Remote Tunnel: SMB2/3 + WSDD + Avahi mDNS, LAN/Tailscale NFSv4, hardened SFTP, FileBrowser/WebDAV (:8088), Syncthing (:8384), Nextcloud Hub (:8444, 16G uploads), and 5 tailnet-only Tailscale Serve HTTPS tunnels proven over OnePlus 15 cellular LTE',
+      'DEV-ROUTER Plain-English Connections: Ethernet (WAN Port) armed at metric 10 + flow offloading for 1 Gbps Spectrum, Wi-Fi Repeater live, USB Phone Tethering, LTE / 5G Cellular Modem, DEV-ROUTER-5ghz (Fast Wi-Fi 6), DEV-ROUTER-2.4ghz (Long-Range Wi-Fi), and Wired LAN Switch Ports',
     ],
   },
   {
@@ -168,7 +177,7 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     id: 'dev-ops',
     name: 'DEV-OPS Workbench & Mobile Stream',
     category: 'RF / SDR / LoRa Lab',
-    summary: 'Unified 5-tab RF/SDR/LoRa/Guardian workbench embedded in Open DEV-MAN (--release), standalone x86_64 + aarch64 AppImages, :18443/ui Web Command, and Android NetHunter APK.',
+    summary: 'Unified 7-tab RF/SDR/LoRa/Guardian/DEV-NAS workbench embedded in Open DEV-MAN (--release), standalone x86_64 + aarch64 AppImages, :18443/ui Web Command, and Android DEV-OPS v2.4.0 APK verified over OnePlus 15 cellular 5G/LTE + Tailscale.',
     safetyNote: 'Strictly passive receive-only Wi-Fi/BLE/SDR monitoring + standard US 915 MHz Meshtastic LoRa; tailnet-only :18443/:11434 (0 public Funnel).',
     defaultStatus: 'DONE',
     detectKey: 'dev_ops',

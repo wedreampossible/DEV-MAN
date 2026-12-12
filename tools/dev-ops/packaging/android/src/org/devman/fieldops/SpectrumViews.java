@@ -24,9 +24,13 @@ public final class SpectrumViews {
         private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
 
-        private final String[] labels = new String[]{
-                "0.5-30M HF", "88-163M VHF", "315/433/915", "906.9M LoRa",
-                "1090M ADS-B", "2.4G Wi-Fi", "2.4G BT5.3/Z", "5.8G WiFi6"
+        private final String[] labelsTop = new String[]{
+                "HF", "VHF", "ISM", "LoRa",
+                "ADS-B", "Wi-Fi", "BT5.3", "WiFi 6"
+        };
+        private final String[] labelsSub = new String[]{
+                "0.5-30M", "88-163M", "433/915", "906.9M",
+                "1090M", "2.4G", "Zigbee", "5/6G"
         };
         private final int[] colors = new int[]{
                 Color.rgb(87, 184, 245), Color.rgb(82, 229, 199), Color.rgb(162, 142, 250), Color.rgb(246, 185, 80),
@@ -46,10 +50,22 @@ public final class SpectrumViews {
             textPaint.setColor(Color.rgb(222, 236, 250));
         }
 
+        private static String compactBadge(String raw) {
+            if (raw == null || raw.isEmpty()) return "";
+            String s = raw.trim();
+            if ("Unplugged".equalsIgnoreCase(s)) return "Off";
+            if (s.contains("Live")) return "LIVE";
+            if (s.startsWith("V4 HF")) return "HF OK";
+            if (s.startsWith("V4 VHF")) return "VHF OK";
+            if (s.startsWith("ISM")) return "ISM OK";
+            if (s.startsWith("1090M")) return "1090M";
+            return s.length() > 7 ? s.substring(0, 7) : s;
+        }
+
         public void updateBand(int idx, int pct, String badge) {
             if (idx >= 0 && idx < levels.length) {
                 levels[idx] = Math.max(0, Math.min(100, pct));
-                badges[idx] = badge != null ? badge : "";
+                badges[idx] = compactBadge(badge);
                 postInvalidate();
             }
         }
@@ -67,14 +83,15 @@ public final class SpectrumViews {
             c.drawRect(0, 0, w, h, bgPaint);
 
             float density = getResources().getDisplayMetrics().density;
-            float padL = 10 * density;
-            float padR = 10 * density;
+            float padL = 8 * density;
+            float padR = 8 * density;
             float padT = 24 * density;
-            float padB = 26 * density;
+            float padB = 31 * density;
             float cw = Math.max(80, w - padL - padR);
-            float ch = Math.max(50, h - padT - padB);
+            float ch = Math.max(46, h - padT - padB);
 
-            textPaint.setTextSize(11.5f * density);
+            textPaint.setTextAlign(Paint.Align.LEFT);
+            textPaint.setTextSize(11.2f * density);
             textPaint.setColor(Color.rgb(125, 243, 218));
             c.drawText(headline, padL, 16 * density, textPaint);
 
@@ -83,10 +100,12 @@ public final class SpectrumViews {
                 c.drawLine(padL, gy, padL + cw, gy, gridPaint);
             }
 
-            float colW = cw / labels.length;
-            for (int i = 0; i < labels.length; i++) {
+            float colW = cw / labelsTop.length;
+            textPaint.setTextAlign(Paint.Align.CENTER);
+            for (int i = 0; i < labelsTop.length; i++) {
                 float bx = padL + i * colW + 3 * density;
                 float bw = Math.max(10 * density, colW - 6 * density);
+                float cx = bx + bw / 2f;
                 int pct = levels[i];
                 float bh = (pct > 0) ? (ch * Math.max(8, pct) / 100.0f) : (3 * density);
                 float by = padT + ch - bh;
@@ -95,13 +114,19 @@ public final class SpectrumViews {
                 rect.set(bx, by, bx + bw, padT + ch);
                 c.drawRoundRect(rect, 4 * density, 4 * density, barPaint);
 
-                textPaint.setTextSize(8.8f * density);
-                textPaint.setColor(Color.rgb(235, 244, 255));
-                c.drawText(badges[i], bx, Math.max(padT + 9 * density, by - 3 * density), textPaint);
+                textPaint.setTextSize(7.8f * density);
+                textPaint.setColor(pct > 0 ? Color.rgb(235, 244, 255) : Color.rgb(130, 148, 170));
+                c.drawText(compactBadge(badges[i]), cx, Math.max(padT + 8 * density, by - 3 * density), textPaint);
 
-                textPaint.setColor(Color.rgb(168, 192, 218));
-                c.drawText(labels[i], bx, padT + ch + 14 * density, textPaint);
+                textPaint.setTextSize(8.2f * density);
+                textPaint.setColor(Color.rgb(200, 218, 238));
+                c.drawText(labelsTop[i], cx, padT + ch + 12 * density, textPaint);
+
+                textPaint.setTextSize(7.2f * density);
+                textPaint.setColor(Color.rgb(142, 166, 194));
+                c.drawText(labelsSub[i], cx, padT + ch + 22 * density, textPaint);
             }
+            textPaint.setTextAlign(Paint.Align.LEFT);
         }
     }
 

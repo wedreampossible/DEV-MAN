@@ -75,14 +75,16 @@
     };
     router?: {
       reachable?: boolean;
+      hostname?: string;
       status?: string;
       model?: string;
       firmware?: string;
       detail?: string;
-      wifi_2g?: { ssid?: string; broadcasting?: boolean; band?: string };
-      wifi_5g?: { ssid?: string; broadcasting?: boolean; band?: string };
-      wan?: { proto?: string; metric?: number; flow_offloading?: boolean; packet_steering?: boolean; spectrum_1gbps_armed?: boolean };
-      wwan?: { note?: string };
+      wifi_2g?: { title?: string; ssid?: string; broadcasting?: boolean; band?: string };
+      wifi_5g?: { title?: string; ssid?: string; broadcasting?: boolean; band?: string };
+      wan?: { title?: string; status_label?: string; proto?: string; metric?: number; flow_offloading?: boolean; packet_steering?: boolean; spectrum_1gbps_armed?: boolean };
+      wwan?: { title?: string; status_label?: string; upstream_connected?: boolean; upstream_ssid?: string; note?: string };
+      connections?: { id: string; title: string; description: string; status: string; raw_device: string }[];
       active_dhcp_leases?: number;
     };
   }
@@ -321,29 +323,33 @@
 
   <article class="nas-card">
     <div class="card-head">
-      <h2>OpenWrt DEV-ROUTER Status</h2>
+      <h2>DEV-ROUTER Connections ({nas.router?.hostname || 'DEV-ROUTER'})</h2>
       <span class={`status-badge ${badgeClass(nas.router?.status)}`}>
         {nas.router?.status || 'UNCONFIRMED'}
       </span>
     </div>
     {#if nas.router?.reachable}
       <ul class="kv-list">
-        <li><strong>Hardware:</strong> {nas.router.model} ({nas.router.firmware})</li>
-        <li><strong>2.4 GHz Wi-Fi:</strong> <code>{nas.router.wifi_2g?.ssid}</code> — {nas.router.wifi_2g?.broadcasting ? 'LIVE' : 'OFF'} ({nas.router.wifi_2g?.band})</li>
-        <li><strong>5 GHz Wi-Fi 6:</strong> <code>{nas.router.wifi_5g?.ssid}</code> — {nas.router.wifi_5g?.broadcasting ? 'LIVE' : 'OFF'} ({nas.router.wifi_5g?.band})</li>
-        <li>
-          <strong>1 Gbps Spectrum WAN:</strong>
-          {nas.router.wan?.spectrum_1gbps_armed
-            ? `ARMED (DHCP metric ${nas.router.wan.metric}, packet steering + flow offloading ON)`
-            : 'PENDING'}
-        </li>
-        <li><strong>Active DHCP Leases:</strong> {nas.router.active_dhcp_leases ?? 0} (static leases pinned for <code>dev-nas</code> &amp; <code>dev-node</code>)</li>
+        <li><strong>Router Hardware:</strong> {nas.router.model} ({nas.router.firmware})</li>
+        {#if (nas.router.connections?.length || 0) > 0}
+          {#each nas.router.connections || [] as conn}
+            <li>
+              <strong>{conn.title}:</strong> {conn.status}
+              <small style="opacity:0.7">({conn.raw_device})</small>
+            </li>
+          {/each}
+        {:else}
+          <li><strong>Ethernet (WAN Port):</strong> {nas.router.wan?.status_label || 'Cable Unplugged — Ready for Spectrum Router'}</li>
+          <li><strong>Wi-Fi Repeater:</strong> {nas.router.wwan?.status_label || 'Checking'}</li>
+          <li><strong>DEV-ROUTER-5ghz (Fast Wi-Fi 6):</strong> {nas.router.wifi_5g?.broadcasting ? 'Broadcasting Live' : 'Off'}</li>
+          <li><strong>DEV-ROUTER-2.4ghz (Long-Range Wi-Fi):</strong> {nas.router.wifi_2g?.broadcasting ? 'Broadcasting Live' : 'Off'}</li>
+        {/if}
       </ul>
       {#if nas.router.wwan?.note}
         <p class="muted-note">{nas.router.wwan.note}</p>
       {/if}
     {:else}
-      <p class="muted-note">{nas.router?.detail || 'Connect to DEV-NAS bridge to read live OpenWrt DEV-ROUTER telemetry.'}</p>
+      <p class="muted-note">{nas.router?.detail || 'Connect to DEV-NAS bridge to read live DEV-ROUTER connections.'}</p>
     {/if}
   </article>
 </div>

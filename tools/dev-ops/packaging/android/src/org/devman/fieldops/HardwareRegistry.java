@@ -170,11 +170,13 @@ public final class HardwareRegistry {
     public static void mergeRemoteBridge(Snapshot snap, String bridgeBaseUrl) {
         if (snap == null) return;
         List<String> candidates = new ArrayList<>();
-        candidates.add("http://127.0.0.1:18443");
         if (bridgeBaseUrl != null && !bridgeBaseUrl.trim().isEmpty()) {
             String clean = bridgeBaseUrl.trim();
-            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-            if (!candidates.contains(clean)) candidates.add(clean);
+            while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            if (!clean.isEmpty()) candidates.add(clean);
+        }
+        if (!candidates.contains("http://127.0.0.1:18443")) {
+            candidates.add("http://127.0.0.1:18443");
         }
         for (String base : candidates) {
             if (tryMergeBridgeUrl(snap, base)) return;
@@ -184,10 +186,11 @@ public final class HardwareRegistry {
     private static boolean tryMergeBridgeUrl(Snapshot snap, String base) {
         HttpURLConnection conn = null;
         try {
+            boolean loopback = base.contains("127.0.0.1") || base.contains("localhost");
             conn = (HttpURLConnection) new URL(base + "/dashboard").openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(1800);
-            conn.setReadTimeout(2600);
+            conn.setConnectTimeout(loopback ? 900 : 4500);
+            conn.setReadTimeout(loopback ? 1800 : 6500);
             if (conn.getResponseCode() != 200) return false;
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
@@ -245,22 +248,25 @@ public final class HardwareRegistry {
         }
     }
 
-    /** Probe Ollama :11434 (USB adb-reverse 127.0.0.1:11434 first, then configured URL). */
+    /** Probe Ollama :11434 (configured Tailscale/LAN URL first, then USB adb-reverse 127.0.0.1:11434). */
     public static String probeOllamaModels(String ollamaBaseUrl) {
         List<String> candidates = new ArrayList<>();
-        candidates.add("http://127.0.0.1:11434");
         if (ollamaBaseUrl != null && !ollamaBaseUrl.trim().isEmpty()) {
             String clean = ollamaBaseUrl.trim();
-            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-            if (!candidates.contains(clean)) candidates.add(clean);
+            while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            if (!clean.isEmpty()) candidates.add(clean);
+        }
+        if (!candidates.contains("http://127.0.0.1:11434")) {
+            candidates.add("http://127.0.0.1:11434");
         }
         for (String base : candidates) {
             HttpURLConnection conn = null;
             try {
+                boolean loopback = base.contains("127.0.0.1") || base.contains("localhost");
                 conn = (HttpURLConnection) new URL(base + "/api/tags").openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(1500);
-                conn.setReadTimeout(2200);
+                conn.setConnectTimeout(loopback ? 800 : 4000);
+                conn.setReadTimeout(loopback ? 1600 : 5500);
                 if (conn.getResponseCode() != 200) continue;
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {

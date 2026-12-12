@@ -564,7 +564,7 @@ public class MainActivity extends Activity {
         }
 
         radarView = new SpectrumViews.FullSpectrumRadarView(this);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(155));
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172));
         rlp.setMargins(0, dp(6), 0, dp(6));
         box.addView(radarView, rlp);
 
@@ -873,10 +873,7 @@ public class MainActivity extends Activity {
 
     private View buildTab6DevNas() {
         LinearLayout box = makePanel();
-        box.addView(makeText("DEV-NAS Stream, Files, Aria2 Downloads & OpenWrt DEV-ROUTER", 13f, Color.rgb(125, 243, 218), true));
-        box.addView(makeText(
-                "Connect to DEV-NAS (:18445) over Tailscale or LAN to monitor 1 TB vault storage & DEV-ROUTER Wi-Fi, queue HTTP/magnet downloads to Aria2, and launch Jellyfin, Nextcloud, or FileBrowser.",
-                10.5f, Color.rgb(155, 176, 202), false));
+        box.addView(makeText("DEV-NAS Stream, Files, Aria2 Downloads & OpenWrt DEV-ROUTER", 12.5f, Color.rgb(125, 243, 218), true));
 
         LinearLayout nasUrlRow = new LinearLayout(this);
         nasUrlRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -889,17 +886,26 @@ public class MainActivity extends Activity {
         nasUrlRow.addView(bRefreshNas);
         box.addView(nasUrlRow);
 
-        lblNasSummary = makeText("Tap 'Check NAS' or enter your DEV-NAS Tailscale/LAN :18445 URL to load live storage, service & OpenWrt router telemetry.", 10.8f, Color.rgb(218, 234, 250), false);
+        lblNasSummary = makeText("Tap 'Check NAS' or enter DEV-NAS :18445 URL for live storage, service & DEV-ROUTER telemetry.", 10.5f, Color.rgb(218, 234, 250), false);
         lblNasSummary.setTypeface(Typeface.MONOSPACE);
-        lblNasSummary.setPadding(dp(8), dp(7), dp(8), dp(7));
+        lblNasSummary.setPadding(dp(8), dp(6), dp(8), dp(6));
         lblNasSummary.setBackground(roundedBox(Color.rgb(11, 16, 24), Color.rgb(38, 55, 75), 6));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.setMargins(0, dp(5), 0, dp(6));
+        slp.setMargins(0, dp(4), 0, dp(5));
         box.addView(lblNasSummary, slp);
 
-        box.addView(makeText("1-Click Remote Launchers (Tailscale / LAN)", 11.8f, Color.rgb(220, 232, 247), true));
+        LinearLayout dlRow = new LinearLayout(this);
+        dlRow.setGravity(Gravity.CENTER_VERTICAL);
+        dlRow.addView(makeText("Aria2: ", 10.8f, Color.rgb(220, 232, 247), true));
+        entryNasDownloadUrl = makeEdit("", "https://example.org/file.iso or magnet:?xt=...");
+        dlRow.addView(entryNasDownloadUrl, weight1());
+        Button bQueueDl = makeButton("⬇ Send to NAS", true);
+        bQueueDl.setOnClickListener(v -> queueDevNasDownload());
+        dlRow.addView(bQueueDl);
+        box.addView(dlRow);
+
         LinearLayout launchRow1 = new LinearLayout(this);
-        Button bJellyfin = makeButton("🎬 Open Jellyfin (:8096)", true);
+        Button bJellyfin = makeButton("🎬 Open Jellyfin", true);
         bJellyfin.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(getNasBaseUrl(), 8096, ""), "Jellyfin Media Server"));
         launchRow1.addView(bJellyfin, weight1());
 
@@ -914,24 +920,14 @@ public class MainActivity extends Activity {
         box.addView(launchRow1);
 
         LinearLayout launchRow2 = new LinearLayout(this);
-        Button bFileBrowser = makeButton("📁 Open FileBrowser (:8088)", false);
+        Button bFileBrowser = makeButton("📁 FileBrowser (:8088)", false);
         bFileBrowser.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(getNasBaseUrl(), 8088, ""), "DEV-NAS FileBrowser"));
         launchRow2.addView(bFileBrowser, weight1());
 
-        Button bAriaNg = makeButton("⬇ Open AriaNg (:6880)", false);
+        Button bAriaNg = makeButton("⬇ AriaNg (:6880)", false);
         bAriaNg.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(getNasBaseUrl(), 6880, ""), "DEV-NAS AriaNg"));
         launchRow2.addView(bAriaNg, weight1());
         box.addView(launchRow2);
-
-        box.addView(makeText("Queue HTTP / Magnet Download on DEV-NAS Aria2", 11.8f, Color.rgb(220, 232, 247), true));
-        LinearLayout dlRow = new LinearLayout(this);
-        dlRow.setGravity(Gravity.CENTER_VERTICAL);
-        entryNasDownloadUrl = makeEdit("", "https://example.org/file.iso or magnet:?xt=...");
-        dlRow.addView(entryNasDownloadUrl, weight1());
-        Button bQueueDl = makeButton("⬇ Send to NAS", true);
-        bQueueDl.setOnClickListener(v -> queueDevNasDownload());
-        dlRow.addView(bQueueDl);
-        box.addView(dlRow);
 
         return box;
     }
@@ -1039,10 +1035,16 @@ public class MainActivity extends Activity {
                     JSONObject w2 = rt.optJSONObject("wifi_2g");
                     JSONObject w5 = rt.optJSONObject("wifi_5g");
                     JSONObject wan = rt.optJSONObject("wan");
-                    card.append("OpenWrt ").append(rt.optString("model", "Router")).append(": ")
-                        .append(w2 != null ? w2.optString("ssid", "") : "").append(" + ")
-                        .append(w5 != null ? w5.optString("ssid", "") : "")
-                        .append(wan != null && wan.optBoolean("spectrum_1gbps_armed", false) ? " · 1Gbps WAN ARMED" : "");
+                    JSONObject wwan = rt.optJSONObject("wwan");
+                    String wanLbl = wan != null ? wan.optString("status_label", "Ready for Spectrum Router") : "Ready for Spectrum Router";
+                    String repLbl = wwan != null ? wwan.optString("status_label", "Active") : "Active";
+                    card.append("DEV-ROUTER (").append(rt.optString("model", "GL-AXT1800")).append("):\n")
+                        .append("• Wi-Fi Repeater: ").append(repLbl).append("\n")
+                        .append("• Ethernet (WAN Port): ").append(wanLbl).append("\n")
+                        .append("• Local Wi-Fi: ")
+                        .append(w5 != null ? w5.optString("title", "DEV-ROUTER-5ghz (Fast Wi-Fi 6)") : "DEV-ROUTER-5ghz")
+                        .append(" + ")
+                        .append(w2 != null ? w2.optString("title", "DEV-ROUTER-2.4ghz (Long-Range Wi-Fi)") : "DEV-ROUTER-2.4ghz");
                 }
 
                 final String summaryText = card.toString().trim();
@@ -1689,6 +1691,7 @@ public class MainActivity extends Activity {
                 JSONObject body = new JSONObject();
                 body.put("model", fModel);
                 body.put("stream", false);
+                body.put("think", false);
                 JSONArray msgs = new JSONArray();
                 msgs.put(new JSONObject()
                         .put("role", "system")
@@ -1835,14 +1838,19 @@ public class MainActivity extends Activity {
 
     private EditText makeEdit(String initial, String hint) {
         EditText e = new EditText(this);
+        boolean isUri = hint != null && (hint.contains("URL") || hint.contains("http") || hint.contains("magnet"));
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                | (isUri ? android.text.InputType.TYPE_TEXT_VARIATION_URI : 0));
         e.setText(initial);
         e.setHint(hint);
         e.setHintTextColor(Color.rgb(112, 132, 156));
         e.setTextColor(Color.rgb(235, 243, 252));
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         e.setSingleLine(true);
         e.setPadding(dp(8), dp(5), dp(8), dp(5));
         e.setBackground(roundedBox(Color.rgb(14, 22, 33), Color.rgb(45, 64, 87), 7));
+        e.setSelection(0);
         return e;
     }
 
