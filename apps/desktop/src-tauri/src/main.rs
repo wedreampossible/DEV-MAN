@@ -1,4 +1,5 @@
 mod ai;
+mod rflab;
 mod sessions;
 mod paired;
 mod backup;
@@ -48,7 +49,8 @@ fn main() {
             backup::sync_hub,
             inbox::provider_brief_inbox,
             source::ai_source_excerpt,
-            npu::npu_latest_profile
+            npu::npu_latest_profile,
+            rflab::rf_lab
         ])
         .setup(|app| {
             use tauri::Manager;

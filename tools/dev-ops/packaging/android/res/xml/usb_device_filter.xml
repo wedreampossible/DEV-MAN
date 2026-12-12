@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Espressif Native USB JTAG/CDC: LILYGO T-Dongle-S3, Heltec LoRa 32 V4, Waveshare ESP32-C5-Zero -->
+    <usb-device vendor-id="12346" product-id="4097" />
+    <usb-device vendor-id="12346" />
+    <!-- QinHeng CH343 (Waveshare ESP32-C5-WIFI6-KIT) & CH340 (ESP32 CYD 2.8") -->
+    <usb-device vendor-id="6790" product-id="21971" />
+    <usb-device vendor-id="6790" product-id="29987" />
+    <!-- Silicon Labs CP210x & FTDI & u-blox GT-U7 GPS -->
+    <usb-device vendor-id="4292" />
+    <usb-device vendor-id="1027" />
+    <usb-device vendor-id="5446" />
+    <!-- RTL-SDR Blog V4 (0bda:2838 / 0bda:2832) -->
+    <usb-device vendor-id="3034" product-id="10296" />
+    <usb-device vendor-id="3034" product-id="10290" />
+    <!-- Qualcomm Atheros AR9271 802.11n Monitor Adapter (0cf3:9271) -->
+    <usb-device vendor-id="3315" product-id="37489" />
+    <!-- TP-Link USB Bluetooth 5.3 Long-Range Receiver (2357:0604) -->
+    <usb-device vendor-id="9047" product-id="1540" />
+</resources>

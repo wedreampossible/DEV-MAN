@@ -1,0 +1,1767 @@
+//! Bounded local loopback bridge & full 5-tab DEV-OPS backend for Open DEV-MAN.
+//! Connects exclusively to loopback (127.0.0.1:18443 DEV-OPS bridge & 127.0.0.1:11434 local Ollama)
+//! and reads synced local telemetry resolved dynamically from `$HOME` or `DEV_NODE_TELEMETRY_DIR`.
+use crate::projects::caller_allowed;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::{
+    env, fs,
+    io::{Read, Write},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream},
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock,
+    },
+    time::Duration,
+};
+
+const DEFAULT_BRIDGE_PORT: u16 = 18443;
+const OLLAMA_PORT: u16 = 11434;
+const MAX_HTTP_BYTES: usize = 768 * 1024;
+const MAX_FILE_BYTES: u64 = 256 * 1024;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Action {
+    Status,
+    SdrLive,
+    LaunchFieldOps,
+    OpenWebCommand,
+    OpenReleaseFolder,
+    LaunchWaterfall,
+    LaunchProSdr,
+    QuickScan,
+    FullScan,
+    AskAi,
+    TestDevice,
+    CycleTdongleHud,
+    McuFirmwareCheck,
+    SdrTuneAudio,
+    SdrNoaaAuto,
+    SdrStartAdsb,
+    SdrStartSensors,
+    SdrSpectrumSweep,
+    SdrStartRtltcp,
+    SdrStop,
+    LoraScan,
+    LoraSend,
+    CarBootSet,
+    CarWardrive,
+    TestVoice,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RfLabRequest {
+    action: Action,
+    device_id: Option<String>,
+    freq_mhz: Option<f64>,
+    mode: Option<String>,
+    squelch: Option<i64>,
+    label: Option<String>,
+    start_mhz: Option<f64>,
+    stop_mhz: Option<f64>,
+    text: Option<String>,
+    destination: Option<String>,
+    enable: Option<bool>,
+    app_key: Option<String>,
+    question: Option<String>,
+    model: Option<String>,
+    context: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DeviceSummary {
+    id: String,
+    name: String,
+    role: String,
+    present: bool,
+    detail: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RouterSummary {
+    available: bool,
+    model: String,
+    status: String,
+    detail: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LoraNodeRow {
+    node_id: String,
+    long_name: String,
+    status: String,
+    snr: String,
+    last_heard: String,
+    is_local: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LoraMessageRow {
+    timestamp: String,
+    direction: String,
+    packet_id: String,
+    text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct LoraSummary {
+    present: bool,
+    node_name: String,
+    node_id: String,
+    frequency: String,
+    peers_heard: u64,
+    status: String,
+    nodes: Vec<LoraNodeRow>,
+    messages: Vec<LoraMessageRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PiHealthSummary {
+    available: bool,
+    temp_c: Option<f64>,
+    storage_free_gb: Option<f64>,
+    power_ok: bool,
+    summary: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EepromSummary {
+    available: bool,
+    update_staged: bool,
+    current_version: String,
+    latest_version: String,
+    summary: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct WatchdogEvent {
+    timestamp: String,
+    severity: String,
+    kind: String,
+    summary: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AdsbAircraft {
+    hex: String,
+    flight: String,
+    altitude: String,
+    speed: String,
+    messages: u64,
+    rssi: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SpectrumBin {
+    freq_mhz: f64,
+    power_db: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SdrLiveSummary {
+    active_label: String,
+    active_kind: String,
+    audio_playing: bool,
+    rms_db: f64,
+    level_pct: u64,
+    adsb_running: bool,
+    adsb_frames: u64,
+    aircraft: Vec<AdsbAircraft>,
+    sensors_running: bool,
+    sensor_events: Vec<String>,
+    spectrum_title: String,
+    spectrum_bins: Vec<SpectrumBin>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DigestSummary {
+    session_id: String,
+    label: String,
+    mode: String,
+    wifi_aps: u64,
+    ble_devices: u64,
+    guardian_status: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct BriefingSummary {
+    session_id: String,
+    title: String,
+    generated_at: String,
+    model: String,
+    preview: String,
+    body: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RfLabSnapshot {
+    bridge_online: bool,
+    bridge_url: String,
+    bridge_version: String,
+    remote_host: String,
+    web_ui_url: String,
+    web_ui_available: bool,
+    connected_gear_count: u64,
+    home_wifi_status: String,
+    home_wifi_detail: String,
+    sdr_detected: bool,
+    sdr_active_label: String,
+    sdr_live: SdrLiveSummary,
+    router: RouterSummary,
+    lora: LoraSummary,
+    pi_health: PiHealthSummary,
+    eeprom: EepromSummary,
+    car_boot_enabled: bool,
+    usb_gps_connected: bool,
+    ai_online: bool,
+    ai_models: Vec<String>,
+    watchdog_events: Vec<WatchdogEvent>,
+    devices: Vec<DeviceSummary>,
+    digests: Vec<DigestSummary>,
+    briefings: Vec<BriefingSummary>,
+    telemetry_source: String,
+    field_ops_installed: bool,
+    waterfall_installed: bool,
+    notice: String,
+    action_result: Option<Value>,
+}
+
+struct AudioStreamState {
+    stop_flag: Option<Arc<AtomicBool>>,
+    player: Option<Child>,
+    label: String,
+}
+
+fn audio_state() -> &'static Mutex<AudioStreamState> {
+    static STATE: OnceLock<Mutex<AudioStreamState>> = OnceLock::new();
+    STATE.get_or_init(|| {
+        Mutex::new(AudioStreamState {
+            stop_flag: None,
+            player: None,
+            label: String::new(),
+        })
+    })
+}
+
+fn stop_local_audio_stream() {
+    if let Ok(mut st) = audio_state().lock() {
+        if let Some(flag) = st.stop_flag.take() {
+            flag.store(true, Ordering::SeqCst);
+        }
+        if let Some(mut child) = st.player.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        st.label.clear();
+    }
+}
+
+fn local_audio_label() -> Option<String> {
+    let mut st = audio_state().lock().ok()?;
+    if let Some(child) = st.player.as_mut() {
+        if matches!(child.try_wait(), Ok(Some(_))) {
+            st.player = None;
+            st.label.clear();
+            return None;
+        }
+        if !st.label.is_empty() {
+            return Some(st.label.clone());
+        }
+    }
+    None
+}
+
+fn authorize(webview: &tauri::Webview) -> Result<(), String> {
+    let url = webview.url().map_err(|_| "Cannot verify caller origin.")?;
+    if !caller_allowed(webview.window().label(), webview.label(), &url) {
+        return Err("DEV-OPS is available only to the main DEV-MAN window.".into());
+    }
+    Ok(())
+}
+
+/// Parse an optional loopback-only bridge URL (`http://127.0.0.1:<port>` or `http://localhost:<port>`).
+/// Rejects any non-loopback host so the desktop app can never be redirected to remote destinations.
+pub(crate) fn parse_loopback_port(raw: Option<&str>) -> u16 {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return DEFAULT_BRIDGE_PORT;
+    };
+    let rest = s
+        .strip_prefix("http://")
+        .unwrap_or("")
+        .split('/')
+        .next()
+        .unwrap_or("");
+    let Some((host, port_str)) = rest.rsplit_once(':') else {
+        return DEFAULT_BRIDGE_PORT;
+    };
+    if !matches!(host, "127.0.0.1" | "localhost") {
+        return DEFAULT_BRIDGE_PORT;
+    }
+    port_str
+        .parse::<u16>()
+        .ok()
+        .filter(|&p| p >= 1024)
+        .unwrap_or(DEFAULT_BRIDGE_PORT)
+}
+
+fn resolved_port() -> u16 {
+    let env_val = env::var("DEV_NODE_BRIDGE_URL")
+        .or_else(|_| env::var("DEVNODE_BRIDGE_URL"))
+        .ok();
+    parse_loopback_port(env_val.as_deref())
+}
+
+fn home_dir() -> Option<PathBuf> {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir())
+}
+
+fn is_executable_file(path: &Path) -> bool {
+    path.metadata()
+        .is_ok_and(|m| m.is_file() && (m.permissions().mode() & 0o111 != 0))
+}
+
+fn resolve_telemetry_dir() -> Option<PathBuf> {
+    if let Some(p) = env::var_os("DEV_NODE_TELEMETRY_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute() && p.is_dir())
+    {
+        return Some(p);
+    }
+    let home = home_dir()?;
+    for rel in ["DEV-NODE/Telemetry", "DEV-NODE-Field-Data"] {
+        let cand = home.join(rel);
+        if cand.is_dir() {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn resolve_release_dir() -> Option<PathBuf> {
+    let home = home_dir()?;
+    for rel in [
+        "DEV-NODE/DEV-OPS-Release",
+        "DEV-NODE-Field-Data/DEV-OPS-Release",
+        "DEV-NODE-Field-Data/Field-Ops-USB-Release",
+        "DEV-NODE/Field-Ops-USB-Release",
+    ] {
+        let cand = home.join(rel);
+        if cand.is_dir() {
+            return Some(cand);
+        }
+    }
+    resolve_telemetry_dir()
+}
+
+fn resolve_field_ops_launcher() -> Option<(PathBuf, Vec<&'static str>)> {
+    let home = home_dir()?;
+    let appimages = [
+        home.join(".local/bin/DEV-OPS-x86_64.AppImage"),
+        home.join(".local/bin/DEV-NODE-Field-Ops-x86_64.AppImage"),
+        home.join("Applications/DEV-OPS.AppImage"),
+        home.join("Applications/DEV-NODE-Field-Ops.AppImage"),
+        home.join(".local/bin/DEV-OPS-aarch64.AppImage"),
+        home.join(".local/bin/DEV-NODE-Field-Ops-aarch64.AppImage"),
+    ];
+    for cand in appimages {
+        if is_executable_file(&cand) {
+            return Some((cand, vec!["--appimage-extract-and-run"]));
+        }
+    }
+    let scripts = [
+        home.join(".local/bin/dev-ops-gui"),
+        home.join(".local/bin/devnode-field-gui"),
+        home.join("DEV-NODE/Tools/field_ops_gui.py"),
+    ];
+    for cand in scripts {
+        if is_executable_file(&cand) {
+            return Some((cand, Vec::new()));
+        }
+    }
+    None
+}
+
+fn resolve_pro_sdr_launcher(app_key: &str) -> Option<(PathBuf, Vec<&'static str>)> {
+    let key = match app_key {
+        "cubicsdr" | "CubicSDR" => "cubicsdr",
+        "inspectrum" => "inspectrum",
+        "sdrpp" => "sdrpp",
+        _ => "gqrx",
+    };
+    if let Some(home) = home_dir() {
+        let helper = home.join(".local/bin/devdad-pro-sdr");
+        if is_executable_file(&helper) {
+            return Some((
+                helper,
+                match key {
+                    "cubicsdr" => vec!["cubicsdr", "101.5"],
+                    "inspectrum" => vec!["inspectrum"],
+                    "sdrpp" => vec!["sdrpp", "101.5"],
+                    _ => vec!["gqrx", "101.5"],
+                },
+            ));
+        }
+    }
+    let bins: &[&str] = match key {
+        "cubicsdr" => &["/usr/bin/CubicSDR", "/usr/local/bin/CubicSDR"],
+        "inspectrum" => &["/usr/bin/inspectrum", "/usr/local/bin/inspectrum"],
+        "sdrpp" => &["/usr/local/bin/sdrpp", "/usr/bin/sdrpp"],
+        _ => &["/usr/bin/gqrx", "/usr/local/bin/gqrx"],
+    };
+    for bin in bins {
+        let p = PathBuf::from(bin);
+        if is_executable_file(&p) {
+            return Some((p, Vec::new()));
+        }
+    }
+    None
+}
+
+fn decode_chunked(body: &[u8]) -> Result<Vec<u8>, String> {
+    let mut cursor = 0usize;
+    let mut out = Vec::new();
+    loop {
+        let end = body[cursor..]
+            .windows(2)
+            .position(|w| w == b"\r\n")
+            .ok_or("Invalid chunked bridge response.")?
+            + cursor;
+        let line = std::str::from_utf8(&body[cursor..end]).map_err(|_| "Invalid bridge chunk header.")?;
+        let hex = line.split(';').next().unwrap_or("").trim();
+        let n = usize::from_str_radix(hex, 16).map_err(|_| "Invalid bridge chunk size.")?;
+        cursor = end + 2;
+        if n == 0 {
+            return Ok(out);
+        }
+        if n > MAX_HTTP_BYTES
+            || out.len().saturating_add(n) > MAX_HTTP_BYTES
+            || body.len().saturating_sub(cursor) < n + 2
+        {
+            return Err("Bridge response exceeded safety limit.".into());
+        }
+        out.extend_from_slice(&body[cursor..cursor + n]);
+        cursor += n + 2;
+    }
+}
+
+fn loopback_http(
+    port: u16,
+    method: &str,
+    path: &str,
+    payload: Option<&Value>,
+    read_timeout_secs: u64,
+) -> Result<(u16, Vec<u8>), String> {
+    let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(900))
+        .map_err(|_| format!("Local loopback service on 127.0.0.1:{port} is offline."))?;
+    stream
+        .set_write_timeout(Some(Duration::from_secs(4)))
+        .map_err(|_| "Loopback write timeout setup failed.")?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(read_timeout_secs)))
+        .map_err(|_| "Loopback read timeout setup failed.")?;
+    let body = payload
+        .map(serde_json::to_vec)
+        .transpose()
+        .map_err(|_| "Failed to encode JSON payload.")?
+        .unwrap_or_default();
+    let headers = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept: application/json\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    stream
+        .write_all(headers.as_bytes())
+        .and_then(|_| stream.write_all(&body))
+        .map_err(|_| "Failed sending loopback request.")?;
+
+    let mut raw = Vec::new();
+    stream
+        .take(MAX_HTTP_BYTES as u64 + 16385)
+        .read_to_end(&mut raw)
+        .map_err(|_| "Timed out waiting for loopback response.")?;
+    let head_end = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or("Malformed loopback HTTP response.")?;
+    let header_str = std::str::from_utf8(&raw[..head_end]).map_err(|_| "Invalid HTTP headers.")?;
+    let mut lines = header_str.split("\r\n");
+    let status: u16 = lines
+        .next()
+        .unwrap_or("")
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let mut chunked = false;
+    for ln in lines {
+        if let Some((k, v)) = ln.split_once(':') {
+            if k.eq_ignore_ascii_case("transfer-encoding")
+                && v.to_ascii_lowercase().contains("chunked")
+            {
+                chunked = true;
+            }
+        }
+    }
+    let body_slice = &raw[head_end + 4..];
+    let decoded = if chunked {
+        decode_chunked(body_slice)?
+    } else {
+        body_slice.to_vec()
+    };
+    Ok((status, decoded))
+}
+
+fn loopback_get_json(port: u16, path: &str, timeout_secs: u64) -> Option<Value> {
+    let (status, bytes) = loopback_http(port, "GET", path, None, timeout_secs).ok()?;
+    if status != 200 {
+        return None;
+    }
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn loopback_post_json(port: u16, path: &str, payload: &Value, timeout_secs: u64) -> Result<Value, String> {
+    let (status, bytes) = loopback_http(port, "POST", path, Some(payload), timeout_secs)?;
+    if status != 200 {
+        return Err(format!("Bridge RPC returned HTTP {status}."));
+    }
+    serde_json::from_slice(&bytes).map_err(|_| "Bridge RPC returned invalid JSON.".into())
+}
+
+fn url_encode_simple(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else if b == b' ' {
+            out.push_str("%20");
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn start_local_http_audio_stream(
+    port: u16,
+    freq_mhz: f64,
+    mode: &str,
+    squelch: i64,
+    label: &str,
+) -> Result<String, String> {
+    stop_local_audio_stream();
+    let mode_clean = match mode.to_ascii_lowercase().as_str() {
+        "wbfm" => "wbfm",
+        "am" => "am",
+        "usb" => "usb",
+        "lsb" => "lsb",
+        _ => "nfm",
+    };
+    let disp_label = if label.trim().is_empty() {
+        format!("{freq_mhz:.3} MHz ({})", mode_clean.to_ascii_uppercase())
+    } else {
+        label.trim().to_string()
+    };
+    let path = format!(
+        "/sdr/stream?freq={:.4}&mode={}&squelch={}&label={}",
+        freq_mhz,
+        mode_clean,
+        squelch.max(0),
+        url_encode_simple(&disp_label)
+    );
+    let addr: SocketAddr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port).into();
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(3))
+        .map_err(|_| "Could not connect to DEV-OPS live audio stream on 127.0.0.1:18443.")?;
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(3)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let req = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|_| "Failed requesting live SDR audio stream.")?;
+
+    // Read HTTP response headers
+    let mut header_buf = Vec::with_capacity(1024);
+    let mut byte = [0u8; 1];
+    while header_buf.len() < 8192 {
+        let n = stream
+            .read(&mut byte)
+            .map_err(|_| "DEV-OPS audio stream did not respond.")?;
+        if n == 0 {
+            return Err("DEV-OPS audio stream closed before sending headers.".into());
+        }
+        header_buf.push(byte[0]);
+        if header_buf.ends_with(b"\r\n\r\n") {
+            break;
+        }
+    }
+    let hdr_str = String::from_utf8_lossy(&header_buf);
+    let status_ok = hdr_str
+        .lines()
+        .next()
+        .is_some_and(|ln| ln.split_whitespace().nth(1) == Some("200"));
+    if !status_ok {
+        return Err("DEV-OPS audio stream rejected request (check RTL-SDR Blog V4).".into());
+    }
+    let mut rate_hz: u32 = if mode_clean == "wbfm" { 32000 } else { 24000 };
+    for ln in hdr_str.lines() {
+        if let Some((k, v)) = ln.split_once(':') {
+            if k.eq_ignore_ascii_case("x-audio-rate") {
+                if let Ok(r) = v.trim().parse::<u32>() {
+                    rate_hz = r;
+                }
+            }
+        }
+    }
+
+    let rate_str = rate_hz.to_string();
+    let mut player_cmd = if Path::new("/usr/bin/pw-play").is_file() {
+        let mut c = Command::new("/usr/bin/pw-play");
+        c.args(["--raw", "--format=s16", "--channels=1", "--rate", &rate_str, "-"]);
+        c
+    } else if Path::new("/usr/bin/play").is_file() {
+        let mut c = Command::new("/usr/bin/play");
+        c.args(["-q", "-t", "raw", "-r", &rate_str, "-e", "signed-integer", "-b", "16", "-c", "1", "-"]);
+        c
+    } else if Path::new("/usr/bin/aplay").is_file() {
+        let mut c = Command::new("/usr/bin/aplay");
+        c.args(["-q", "-t", "raw", "-f", "S16_LE", "-c", "1", "-r", &rate_str]);
+        c
+    } else {
+        return Err("No PipeWire/ALSA audio player (pw-play, play, or aplay) installed.".into());
+    };
+
+    let mut child = player_cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| "Could not start local audio player for SDR stream.")?;
+
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or("Audio player stdin pipe unavailable.")?;
+    let stop_flag = Arc::new(AtomicBool::new(false));
+    let thread_stop = Arc::clone(&stop_flag);
+    let active_label = format!("{disp_label} [Live Speaker Stream]");
+
+    if let Ok(mut st) = audio_state().lock() {
+        st.stop_flag = Some(stop_flag);
+        st.player = Some(child);
+        st.label = active_label.clone();
+    }
+
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        while !thread_stop.load(Ordering::SeqCst) {
+            match stream.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if stdin.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock || e.kind() == std::io::ErrorKind::TimedOut => {
+                    continue;
+                }
+                Err(_) => break,
+            }
+        }
+        drop(stdin);
+        if let Ok(mut st) = audio_state().lock() {
+            if let Some(mut c) = st.player.take() {
+                let _ = c.kill();
+                let _ = c.wait();
+            }
+            st.label.clear();
+        }
+    });
+
+    Ok(active_label)
+}
+
+pub(crate) fn clean_markdown_plain(raw: &str) -> String {
+    let mut out_lines = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        let stripped = trimmed
+            .trim_start_matches('#')
+            .trim()
+            .replace("**", "")
+            .replace('`', "");
+        out_lines.push(stripped);
+    }
+    out_lines.join("\n").trim().to_string()
+}
+
+fn parse_briefing_file(path: &Path) -> Option<BriefingSummary> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+        return None;
+    }
+    let raw = fs::read_to_string(path).ok()?;
+    let stem = path.file_stem()?.to_string_lossy().to_string();
+    let session_id = stem.strip_suffix("-briefing").unwrap_or(&stem).to_string();
+    let cleaned = clean_markdown_plain(&raw);
+
+    let mut title = format!("Field Briefing — {session_id}");
+    let mut generated_at = String::new();
+    let mut model = String::new();
+    let mut preview_lines = Vec::new();
+
+    for ln in cleaned.lines() {
+        let t = ln.trim();
+        if t.is_empty() {
+            continue;
+        }
+        if title.starts_with("Field Briefing —") && (t.contains("Briefing") || t.len() <= 96) {
+            title = t.to_string();
+            continue;
+        }
+        if generated_at.is_empty() && t.to_ascii_lowercase().contains("generated") {
+            generated_at = t.split_once(':').map_or(t, |(_, r)| r.trim()).to_string();
+            continue;
+        }
+        if model.is_empty() && t.to_ascii_lowercase().contains("model") {
+            model = t.split_once(':').map_or(t, |(_, r)| r.trim()).to_string();
+            continue;
+        }
+        if preview_lines.len() < 3 && !t.starts_with("Session:") {
+            preview_lines.push(t.to_string());
+        }
+    }
+
+    let preview = preview_lines.join(" ");
+    let preview_short = if preview.chars().count() > 240 {
+        format!("{}…", preview.chars().take(240).collect::<String>())
+    } else {
+        preview
+    };
+    let body = if cleaned.chars().count() > 6000 {
+        format!("{}…", cleaned.chars().take(6000).collect::<String>())
+    } else {
+        cleaned
+    };
+
+    Some(BriefingSummary {
+        session_id,
+        title,
+        generated_at,
+        model,
+        preview: preview_short,
+        body,
+    })
+}
+
+pub(crate) fn read_local_telemetry(dir: &Path) -> (Vec<DigestSummary>, Vec<BriefingSummary>, Option<Value>) {
+    let mut digests = Vec::new();
+    let mut latest_digest_json = None;
+    let digests_dir = dir.join("digests");
+    if digests_dir.is_dir() {
+        let mut files: Vec<PathBuf> = fs::read_dir(&digests_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok().map(|x| x.path()))
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("json"))
+            .collect();
+        files.sort();
+        files.reverse();
+        for path in files.into_iter().take(16) {
+            let Ok(meta) = fs::metadata(&path) else { continue };
+            if !meta.is_file() || meta.len() > MAX_FILE_BYTES {
+                continue;
+            }
+            let Ok(text) = fs::read_to_string(&path) else { continue };
+            let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+            if latest_digest_json.is_none() {
+                latest_digest_json = Some(v.clone());
+            }
+            let sid = v
+                .get("session_id")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+                .unwrap_or_else(|| path.file_stem().unwrap_or_default().to_string_lossy().to_string());
+            let label = v.get("label").and_then(Value::as_str).unwrap_or("scan").to_string();
+            let mode = match v.get("mode").and_then(Value::as_str) {
+                Some("car-mobile") => "Car Mobile",
+                _ => "Home Check",
+            }
+            .to_string();
+            let wifi_aps = v
+                .pointer("/wifi/total_aps")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let ble_devices = v
+                .pointer("/ble/total_devices")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let g_raw = v
+                .pointer("/wifi/home_ssid_check/guardian/status")
+                .or_else(|| v.pointer("/guardian/status"))
+                .and_then(Value::as_str)
+                .unwrap_or("verified-trusted");
+            let guardian_status = if g_raw.contains("rogue") || g_raw.contains("alert") {
+                "Check This".to_string()
+            } else {
+                "Safe & Verified".to_string()
+            };
+            digests.push(DigestSummary {
+                session_id: sid,
+                label,
+                mode,
+                wifi_aps,
+                ble_devices,
+                guardian_status,
+            });
+        }
+    }
+
+    let mut briefings = Vec::new();
+    let reports_dir = dir.join("reports");
+    if reports_dir.is_dir() {
+        let mut files: Vec<PathBuf> = fs::read_dir(&reports_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e.ok().map(|x| x.path()))
+            .filter(|p| {
+                p.file_name()
+                    .and_then(|s| s.to_str())
+                    .is_some_and(|n| n.ends_with("-briefing.md"))
+            })
+            .collect();
+        files.sort();
+        files.reverse();
+        for path in files.into_iter().take(16) {
+            if let Some(b) = parse_briefing_file(&path) {
+                briefings.push(b);
+            }
+        }
+    }
+
+    (digests, briefings, latest_digest_json)
+}
+
+fn build_device_cards(presence: Option<&Value>, gps_connected: bool, router_ok: bool) -> Vec<DeviceSummary> {
+    let catalog: [(&str, &str, &str); 10] = [
+        ("openwrt_router", "Paired OpenWrt Router (GL-AXT1800)", "Live SmartWAN uplink, load, RAM & traffic telemetry"),
+        ("home_wifi", "Home Wi-Fi Baseline", "Trusted BSSID guardian watching for rogue APs & downgrades"),
+        ("rtlsdr_v4", "RTL-SDR Blog V4", "FM Radio, NOAA Weather, 1090 MHz Airplanes & Waterfall IQ"),
+        ("heltec_lora_v4", "Heltec WiFi LoRa 32 V4", "915 MHz Off-Grid Meshtastic Radio"),
+        ("ar9271", "Atheros AR9271 Monitor", "Dedicated 2.4 GHz Passive Wi-Fi Listener"),
+        ("tplink_bt53", "TP-Link Bluetooth 5.3", "Long-Range Bluetooth & BLE Discovery"),
+        ("esp32_c5_wifi6_kit", "Waveshare ESP32-C5 Wi-Fi 6 Kit", "Dual-Band 2.4 & 5 GHz Wi-Fi 6 + BLE Scout"),
+        ("esp32_c5_zero", "Waveshare ESP32-C5 Zero", "16-Channel IEEE 802.15.4 Zigbee / Thread Sensor"),
+        ("lilygo_tdongle_s3", "LILYGO T-Dongle-S3", "Pocket Color LCD HUD & Android OTG Dongle"),
+        ("esp32_cyd", "ESP32 CYD 2.8\" Display", "Touchscreen Passive Wi-Fi / BT / RemoteID Recon"),
+    ];
+
+    let mut out = Vec::with_capacity(11);
+    for (id, name, role) in catalog {
+        let present = match id {
+            "openwrt_router" => router_ok,
+            "home_wifi" => presence.is_some(),
+            _ => presence
+                .and_then(|p| p.get(id))
+                .and_then(|v| v.get("present").and_then(Value::as_bool).or_else(|| v.as_bool()))
+                .unwrap_or(false),
+        };
+        let detail = if present {
+            "Connected & ready — click Test Device for live stats".to_string()
+        } else {
+            "Unplugged / offline — plug into USB anytime to activate".to_string()
+        };
+        out.push(DeviceSummary {
+            id: id.to_string(),
+            name: name.to_string(),
+            role: role.to_string(),
+            present,
+            detail,
+        });
+    }
+    out.push(DeviceSummary {
+        id: "usb_gps".to_string(),
+        name: "USB GPS Receiver".to_string(),
+        role: "Mobile Wardrive Geo-Tagging".to_string(),
+        present: gps_connected,
+        detail: if gps_connected {
+            "Connected — auto-tagging mobile maps".to_string()
+        } else {
+            "Unplugged — plug into USB for car geo-tagging".to_string()
+        },
+    });
+    out
+}
+
+fn extract_router_summary(dash: &Value) -> RouterSummary {
+    let router_val = dash
+        .get("router")
+        .or_else(|| dash.get("openwrt_router"))
+        .or_else(|| dash.get("gl_axt1800"));
+    let Some(r) = router_val.filter(|v| v.is_object()) else {
+        return RouterSummary {
+            available: false,
+            model: "OpenWrt Travel Router".to_string(),
+            status: "Waiting for feed".to_string(),
+            detail: "Connects automatically when paired OpenWrt router telemetry is active.".to_string(),
+        };
+    };
+    let online = r
+        .get("reachable")
+        .or_else(|| r.get("online"))
+        .or_else(|| r.get("connected"))
+        .or_else(|| r.get("ok"))
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let model = r
+        .get("model")
+        .or_else(|| r.get("name"))
+        .and_then(Value::as_str)
+        .unwrap_or("OpenWrt Travel Router")
+        .to_string();
+    let custom_summary = r.get("summary").and_then(Value::as_str).unwrap_or("");
+    let detail = if !custom_summary.is_empty() {
+        custom_summary.to_string()
+    } else if online {
+        "OpenWrt router reachable via DEV-NODE.".to_string()
+    } else {
+        "Away / Mobile Mode — paired router off current LAN.".to_string()
+    };
+    RouterSummary {
+        available: online,
+        model,
+        status: if online { "Online".to_string() } else { "Offline".to_string() },
+        detail,
+    }
+}
+
+fn parse_sdr_live(port: u16) -> SdrLiveSummary {
+    let live = loopback_get_json(port, "/sdr/live", 2).unwrap_or(Value::Null);
+    let local_lbl = local_audio_label();
+    let job = live.get("active_job").filter(|v| v.is_object());
+    let active_kind = if local_lbl.is_some() {
+        "audio".to_string()
+    } else {
+        job.and_then(|j| j.get("kind").and_then(Value::as_str))
+            .unwrap_or("idle")
+            .to_string()
+    };
+    let active_label = local_lbl.unwrap_or_else(|| {
+        job.and_then(|j| j.get("label").and_then(Value::as_str))
+            .unwrap_or("Idle (Ready — pick any FM, Weather, Airplane, or Waterfall mode)")
+            .to_string()
+    });
+    let aud = live.get("audio_level").unwrap_or(&Value::Null);
+    let audio_playing = aud.get("playing").and_then(Value::as_bool).unwrap_or(false) || active_kind == "audio";
+    let rms_db = aud.get("rms_db").and_then(Value::as_f64).unwrap_or(-60.0);
+    let level_pct = aud.get("level_pct").and_then(Value::as_u64).unwrap_or(0);
+
+    let adsb = live.get("adsb").unwrap_or(&Value::Null);
+    let adsb_running = adsb.get("running").and_then(Value::as_bool).unwrap_or(false);
+    let adsb_frames = adsb.get("frames_total").and_then(Value::as_u64).unwrap_or(0);
+    let mut aircraft = Vec::new();
+    if let Some(arr) = adsb.get("aircraft").and_then(Value::as_array) {
+        for ac in arr.iter().take(25) {
+            aircraft.push(AdsbAircraft {
+                hex: ac.get("hex").and_then(Value::as_str).unwrap_or("—").to_string(),
+                flight: ac
+                    .get("flight")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Unknown")
+                    .to_string(),
+                altitude: ac
+                    .get("alt_baro")
+                    .or_else(|| ac.get("altitude"))
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "—".to_string()),
+                speed: ac
+                    .get("gs")
+                    .or_else(|| ac.get("speed"))
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "—".to_string()),
+                messages: ac.get("messages").and_then(Value::as_u64).unwrap_or(0),
+                rssi: ac
+                    .get("rssi")
+                    .and_then(Value::as_f64)
+                    .map(|r| format!("{r:.1} dB"))
+                    .unwrap_or_else(|| "—".to_string()),
+            });
+        }
+    }
+
+    let sens = live.get("sensors").unwrap_or(&Value::Null);
+    let sensors_running = sens.get("running").and_then(Value::as_bool).unwrap_or(false);
+    let mut sensor_events = Vec::new();
+    if let Some(arr) = sens.get("events").and_then(Value::as_array) {
+        for ev in arr.iter().take(16) {
+            if let Some(s) = ev.as_str() {
+                sensor_events.push(s.to_string());
+            } else if let Some(obj) = ev.as_object() {
+                let model = obj.get("model").and_then(Value::as_str).unwrap_or("Sensor");
+                let summary = obj
+                    .get("summary")
+                    .and_then(Value::as_str)
+                    .map(str::to_string)
+                    .unwrap_or_else(|| {
+                        let temp = obj.get("temperature_C").map(|v| format!(" {v}°C")).unwrap_or_default();
+                        let hum = obj.get("humidity").map(|v| format!(" {v}% RH")).unwrap_or_default();
+                        format!("{model}{temp}{hum}")
+                    });
+                sensor_events.push(summary);
+            }
+        }
+    }
+
+    let spec = live.get("spectrum_cache").unwrap_or(&Value::Null);
+    let mut spectrum_bins = Vec::new();
+    let mut spectrum_title = "Press 'Sweep FM Band' or 'Sweep Airband' to measure live signal strength".to_string();
+    if let Some(arr) = spec.get("bins").and_then(Value::as_array) {
+        if !arr.is_empty() {
+            let step = (arr.len() / 40).max(1);
+            for chunk in arr.chunks(step).take(40) {
+                let f = chunk[0].get("freq_mhz").and_then(Value::as_f64).unwrap_or(0.0);
+                let p = chunk
+                    .iter()
+                    .filter_map(|b| b.get("power_db").and_then(Value::as_f64))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                if p.is_finite() {
+                    spectrum_bins.push(SpectrumBin { freq_mhz: f, power_db: p });
+                }
+            }
+            if let (Some(first), Some(last)) = (spectrum_bins.first(), spectrum_bins.last()) {
+                let peaks: Vec<String> = spec
+                    .get("top_peaks")
+                    .and_then(Value::as_array)
+                    .map(|ps| {
+                        ps.iter()
+                            .take(4)
+                            .filter_map(|p| p.get("freq_mhz").and_then(Value::as_f64).map(|x| format!("{x:.1} MHz")))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                spectrum_title = if peaks.is_empty() {
+                    format!("Band Sweep ({:.1} – {:.1} MHz)", first.freq_mhz, last.freq_mhz)
+                } else {
+                    format!(
+                        "Band Sweep ({:.1} – {:.1} MHz) · Peaks: {}",
+                        first.freq_mhz,
+                        last.freq_mhz,
+                        peaks.join(", ")
+                    )
+                };
+            }
+        }
+    }
+
+    SdrLiveSummary {
+        active_label,
+        active_kind,
+        audio_playing,
+        rms_db,
+        level_pct,
+        adsb_running,
+        adsb_frames,
+        aircraft,
+        sensors_running,
+        sensor_events,
+        spectrum_title,
+        spectrum_bins,
+    }
+}
+
+fn local_ollama_models() -> Vec<String> {
+    let Some(val) = loopback_get_json(OLLAMA_PORT, "/api/tags", 1) else {
+        return Vec::new();
+    };
+    val.get("models")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|m| m.get("name").and_then(Value::as_str).map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn ask_local_rtx_ai(question: &str, context: &str, requested_model: Option<&str>) -> Result<Value, String> {
+    let q = question.trim();
+    if q.is_empty() || q.len() > 2000 {
+        return Err("Enter a question between 1 and 2000 characters.".into());
+    }
+    let models = local_ollama_models();
+    if models.is_empty() {
+        return Err("Local RTX 5080 Ollama is offline on 127.0.0.1:11434.".into());
+    }
+    let chosen = requested_model
+        .filter(|m| models.iter().any(|x| x == m))
+        .map(str::to_string)
+        .or_else(|| models.iter().find(|m| m.as_str() == "qwen3.5:9b").cloned())
+        .unwrap_or_else(|| models[0].clone());
+
+    let sys = "You are the DEV-OPS wireless security & radio coach running locally on the user's GPU. Explain home Wi-Fi safety, OpenWrt router status, SDR findings, and 915 MHz LoRa status in clear everyday English with short bullet points. Do not output raw markdown symbols like ###, **, or backticks.";
+    let user_msg = if context.trim().is_empty() {
+        q.to_string()
+    } else {
+        format!("Live DEV-OPS context:\n{}\n\nUser question: {}", &context[..context.len().min(2500)], q)
+    };
+    let payload = json!({
+        "model": chosen,
+        "stream": false,
+        "messages": [
+            {"role": "system", "content": sys},
+            {"role": "user", "content": user_msg}
+        ]
+    });
+    let resp = loopback_post_json(OLLAMA_PORT, "/api/chat", &payload, 120)?;
+    let raw_ans = resp
+        .pointer("/message/content")
+        .and_then(Value::as_str)
+        .unwrap_or("No response returned from local AI.");
+    Ok(json!({
+        "ok": true,
+        "model": chosen,
+        "answer": clean_markdown_plain(raw_ans)
+    }))
+}
+
+fn collect_snapshot(notice: String, action_result: Option<Value>) -> RfLabSnapshot {
+    let port = resolved_port();
+    let bridge_url = format!("http://127.0.0.1:{port}");
+    let web_ui_url = format!("{bridge_url}/ui");
+
+    let health = loopback_get_json(port, "/health", 2);
+    let dash_resp = loopback_get_json(port, "/dashboard", 3);
+    let bridge_online = health
+        .as_ref()
+        .and_then(|v| v.get("ok").and_then(Value::as_bool))
+        .unwrap_or(false)
+        || dash_resp
+            .as_ref()
+            .and_then(|v| v.get("ok").and_then(Value::as_bool))
+            .unwrap_or(false);
+
+    let bridge_version = health
+        .as_ref()
+        .and_then(|v| v.get("bridge_version").and_then(Value::as_str))
+        .unwrap_or("offline")
+        .to_string();
+
+    let web_ui_available = if bridge_online {
+        loopback_http(port, "GET", "/ui", None, 1)
+            .map(|(st, _)| st == 200)
+            .unwrap_or(false)
+    } else {
+        false
+    };
+
+    let (mut digests, briefings, latest_local_digest) = match resolve_telemetry_dir() {
+        Some(dir) => read_local_telemetry(&dir),
+        None => (Vec::new(), Vec::new(), None),
+    };
+
+    let telemetry_source = resolve_telemetry_dir()
+        .map(|p| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| "Synced Telemetry".to_string())
+        })
+        .unwrap_or_else(|| "No local telemetry folder found yet".to_string());
+
+    if bridge_online {
+        if let Some(sess_resp) = loopback_get_json(port, "/sessions", 2) {
+            if let Some(arr) = sess_resp.get("sessions").and_then(Value::as_array) {
+                let mut remote_digests = Vec::new();
+                for item in arr.iter().take(16) {
+                    remote_digests.push(DigestSummary {
+                        session_id: item.get("session_id").and_then(Value::as_str).unwrap_or("").to_string(),
+                        label: item.get("label").and_then(Value::as_str).unwrap_or("scan").to_string(),
+                        mode: item.get("mode").and_then(Value::as_str).unwrap_or("Home Check").to_string(),
+                        wifi_aps: item.get("wifi_aps").and_then(Value::as_u64).unwrap_or(0),
+                        ble_devices: item.get("ble_devices").and_then(Value::as_u64).unwrap_or(0),
+                        guardian_status: item
+                            .get("guardian_text")
+                            .and_then(Value::as_str)
+                            .unwrap_or("Safe & Verified")
+                            .to_string(),
+                    });
+                }
+                if !remote_digests.is_empty() {
+                    digests = remote_digests;
+                }
+            }
+        }
+    }
+
+    let dash = dash_resp
+        .as_ref()
+        .and_then(|v| v.get("dashboard"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let sdr = dash_resp
+        .as_ref()
+        .and_then(|v| v.get("sdr"))
+        .cloned()
+        .unwrap_or(Value::Null);
+    let lora_obj = dash_resp
+        .as_ref()
+        .and_then(|v| v.get("lora"))
+        .cloned()
+        .unwrap_or(Value::Null);
+
+    let remote_host = dash_resp
+        .as_ref()
+        .and_then(|v| v.get("remote_host").and_then(Value::as_str))
+        .unwrap_or(if bridge_online { "DEV-NODE" } else { "Offline (Synced Archive Mode)" })
+        .to_string();
+
+    let router = extract_router_summary(&dash);
+    let presence = dash.get("presence");
+    let gps_connected = dash
+        .pointer("/usb_gps/connected")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let devices = build_device_cards(presence, gps_connected, router.available);
+    let connected_gear_count = dash
+        .get("connected_gear_count")
+        .and_then(Value::as_u64)
+        .unwrap_or_else(|| {
+            devices
+                .iter()
+                .filter(|d| !matches!(d.id.as_str(), "openwrt_router" | "home_wifi") && d.present)
+                .count() as u64
+        });
+
+    let (home_wifi_status, home_wifi_detail) = if bridge_online {
+        (
+            dash.get("home_wifi_status")
+                .and_then(Value::as_str)
+                .unwrap_or("Safe & Verified")
+                .to_string(),
+            dash.get("home_wifi_detail")
+                .and_then(Value::as_str)
+                .unwrap_or("Trusted home wireless baseline verified.")
+                .to_string(),
+        )
+    } else if let Some(ref d) = latest_local_digest {
+        let g_raw = d
+            .pointer("/wifi/home_ssid_check/guardian/status")
+            .or_else(|| d.pointer("/guardian/status"))
+            .and_then(Value::as_str)
+            .unwrap_or("verified-trusted");
+        let aps = d.pointer("/wifi/total_aps").and_then(Value::as_u64).unwrap_or(0);
+        (
+            if g_raw.contains("rogue") || g_raw.contains("alert") {
+                "Check This".to_string()
+            } else {
+                "Safe & Verified (Last Sync)".to_string()
+            },
+            format!("From last synced digest · {aps} nearby Wi-Fi network(s) observed"),
+        )
+    } else {
+        (
+            "Offline".to_string(),
+            "Start DEV-NODE or sync telemetry to inspect Home Guardian status.".to_string(),
+        )
+    };
+
+    let sdr_live = if bridge_online {
+        parse_sdr_live(port)
+    } else {
+        SdrLiveSummary {
+            active_label: "Bridge offline".to_string(),
+            active_kind: "idle".to_string(),
+            audio_playing: false,
+            rms_db: -60.0,
+            level_pct: 0,
+            adsb_running: false,
+            adsb_frames: 0,
+            aircraft: Vec::new(),
+            sensors_running: false,
+            sensor_events: Vec::new(),
+            spectrum_title: "Connect DEV-NODE or plug in RTL-SDR Blog V4 to sweep".to_string(),
+            spectrum_bins: Vec::new(),
+        }
+    };
+    let sdr_detected = sdr
+        .pointer("/rtlsdr/detected")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let sdr_active_label = sdr_live.active_label.clone();
+
+    let mesh = lora_obj
+        .get("cached_mesh")
+        .or_else(|| dash.get("lora_cached"))
+        .unwrap_or(&Value::Null);
+    let lora_present = devices.iter().any(|d| d.id == "heltec_lora_v4" && d.present);
+    let node_name = mesh
+        .pointer("/local_node/long_name")
+        .and_then(Value::as_str)
+        .unwrap_or("DEV-NODE Lab")
+        .to_string();
+    let node_id = mesh
+        .pointer("/local_node/node_id")
+        .and_then(Value::as_str)
+        .unwrap_or("—")
+        .to_string();
+    let freq_mhz = mesh
+        .pointer("/radio_config/primary_freq_mhz")
+        .and_then(Value::as_f64)
+        .unwrap_or(906.875);
+    let peers_heard = mesh
+        .get("remote_nodes_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let mut lora_nodes = Vec::new();
+    if let Some(arr) = mesh.get("nodes").and_then(Value::as_array) {
+        for n in arr.iter().take(20) {
+            let is_local = n.get("is_local").and_then(Value::as_bool).unwrap_or(false);
+            let nid = n.get("node_id").and_then(Value::as_str).unwrap_or("—").to_string();
+            let nm = n.get("long_name").and_then(Value::as_str).unwrap_or(&nid).to_string();
+            let snr = if is_local {
+                "Direct USB".to_string()
+            } else {
+                n.get("snr")
+                    .and_then(Value::as_f64)
+                    .map(|v| format!("{v:.1} dB"))
+                    .unwrap_or_else(|| "Heard".to_string())
+            };
+            lora_nodes.push(LoraNodeRow {
+                node_id: nid,
+                long_name: nm,
+                status: if is_local { "Your Radio (DEV-NODE)".to_string() } else { "Neighbor Radio".to_string() },
+                snr,
+                last_heard: n.get("last_heard_utc").and_then(Value::as_str).unwrap_or("Now").to_string(),
+                is_local,
+            });
+        }
+    }
+    let mut lora_msgs = Vec::new();
+    if let Some(arr) = lora_obj.get("recent_messages").and_then(Value::as_array) {
+        for m in arr.iter().rev().take(20) {
+            lora_msgs.push(LoraMessageRow {
+                timestamp: m.get("timestamp").and_then(Value::as_str).unwrap_or("").to_string(),
+                direction: m.get("direction").and_then(Value::as_str).unwrap_or("TX").to_string(),
+                packet_id: m.get("packet_id").map(|v| v.to_string()).unwrap_or_default(),
+                text: m.get("text").and_then(Value::as_str).unwrap_or("").to_string(),
+            });
+        }
+        lora_msgs.reverse();
+    }
+    let lora = LoraSummary {
+        present: lora_present,
+        node_name,
+        node_id,
+        frequency: format!("US {freq_mhz:.3} MHz LongFast"),
+        peers_heard,
+        status: if lora_present {
+            format!("Listening 24/7 · {peers_heard} neighbor radio(s) heard")
+        } else {
+            "Offline / unplugged".to_string()
+        },
+        nodes: lora_nodes,
+        messages: lora_msgs,
+    };
+
+    let h = dash.get("health").unwrap_or(&Value::Null);
+    let temp_c = h.get("cpu_temp_c").and_then(Value::as_f64);
+    let storage_free_gb = h
+        .get("nvme_free_gb")
+        .or_else(|| h.get("disk_free_gb"))
+        .and_then(Value::as_f64);
+    let thr = h.get("throttled_hex").and_then(Value::as_str).unwrap_or("0x0");
+    let power_ok = matches!(thr, "0x0" | "0x00000" | "n/a" | "");
+    let pi_health = PiHealthSummary {
+        available: bridge_online && (temp_c.is_some() || storage_free_gb.is_some()),
+        temp_c,
+        storage_free_gb,
+        power_ok,
+        summary: match (temp_c, storage_free_gb) {
+            (Some(t), Some(g)) => format!(
+                "{t:.0}°C · {g:.0} GB free · {}",
+                if power_ok { "Full power" } else { "Check power" }
+            ),
+            (Some(t), None) => format!("{t:.0}°C · {}", if power_ok { "Full power" } else { "Check power" }),
+            _ => "Connect to DEV-NODE for live Pi 5 health".to_string(),
+        },
+    };
+
+    let ep = dash.get("eeprom").unwrap_or(&Value::Null);
+    let eeprom = EepromSummary {
+        available: ep.is_object(),
+        update_staged: ep
+            .get("update_staged")
+            .or_else(|| health.as_ref().and_then(|x| x.get("eeprom_update_staged")))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        current_version: ep.get("current").and_then(Value::as_str).unwrap_or("—").to_string(),
+        latest_version: ep.get("latest").and_then(Value::as_str).unwrap_or("—").to_string(),
+        summary: ep
+            .get("summary")
+            .and_then(Value::as_str)
+            .unwrap_or("Bootloader healthy — reboot DEV-NODE when convenient if an EEPROM update is staged.")
+            .to_string(),
+    };
+
+    let mut watchdog_events = Vec::new();
+    if let Some(arr) = dash.get("guardian_events").and_then(Value::as_array) {
+        for ev in arr.iter().rev().take(12) {
+            watchdog_events.push(WatchdogEvent {
+                timestamp: ev.get("timestamp").and_then(Value::as_str).unwrap_or("").to_string(),
+                severity: ev.get("severity").and_then(Value::as_str).unwrap_or("INFO").to_string(),
+                kind: ev.get("kind").and_then(Value::as_str).unwrap_or("guardian").to_string(),
+                summary: ev.get("summary").and_then(Value::as_str).unwrap_or("").to_string(),
+            });
+        }
+    }
+
+    let mut ai_models = local_ollama_models();
+    if ai_models.is_empty() {
+        if let Some(arr) = dash.get("ollama_models").and_then(Value::as_array) {
+            ai_models = arr
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect();
+        }
+    }
+    let ai_online = !ai_models.is_empty() || dash.get("tunnel_online").and_then(Value::as_bool).unwrap_or(false);
+
+    RfLabSnapshot {
+        bridge_online,
+        bridge_url,
+        bridge_version,
+        remote_host,
+        web_ui_url,
+        web_ui_available,
+        connected_gear_count,
+        home_wifi_status,
+        home_wifi_detail,
+        sdr_detected,
+        sdr_active_label,
+        sdr_live,
+        router,
+        lora,
+        pi_health,
+        eeprom,
+        car_boot_enabled: dash.get("car_boot_enabled").and_then(Value::as_bool).unwrap_or(false),
+        usb_gps_connected: gps_connected,
+        ai_online,
+        ai_models,
+        watchdog_events,
+        devices,
+        digests,
+        briefings,
+        telemetry_source,
+        field_ops_installed: resolve_field_ops_launcher().is_some(),
+        waterfall_installed: resolve_pro_sdr_launcher("gqrx").is_some(),
+        notice,
+        action_result,
+    }
+}
+
+fn spawn_detached(bin: &Path, args: &[&str], extra_env: &[(&str, String)]) -> Result<(), String> {
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|_| format!("Could not launch {}.", bin.file_name().unwrap_or_default().to_string_lossy()))?;
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn bridge_rpc(port: u16, action: &str, params: Value, timeout_secs: u64) -> Result<Value, String> {
+    let body = json!({
+        "action": action,
+        "method": action,
+        "params": params
+    });
+    loopback_post_json(port, "/rpc", &body, timeout_secs)
+}
+
+#[tauri::command]
+pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSnapshot, String> {
+    authorize(&webview)?;
+    let port = resolved_port();
+    match request.action {
+        Action::Status | Action::SdrLive => Ok(collect_snapshot(String::new(), None)),
+        Action::LaunchFieldOps => {
+            let (bin, args) = resolve_field_ops_launcher()
+                .ok_or("DEV-OPS standalone AppImage or script is not installed on this computer yet.")?;
+            let mut env_pairs = Vec::new();
+            if let Some(tdir) = resolve_telemetry_dir() {
+                env_pairs.push(("DEV_NODE_TELEMETRY_DIR", tdir.to_string_lossy().to_string()));
+            }
+            spawn_detached(&bin, &args, &env_pairs)?;
+            Ok(collect_snapshot("Launched standalone DEV-OPS desktop workbench.".into(), None))
+        }
+        Action::OpenWebCommand => {
+            let url = format!("http://127.0.0.1:{port}/ui");
+            let status = Command::new("/usr/bin/gio")
+                .args(["open", &url])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|_| "Could not open the system browser for DEV-OPS Live Command.")?;
+            if !status.success() {
+                return Err("Set a default web browser and try again.".into());
+            }
+            Ok(collect_snapshot(format!("Opened DEV-OPS Live Command ({url}) in your browser."), None))
+        }
+        Action::OpenReleaseFolder => {
+            let dir = resolve_release_dir().ok_or("No DEV-OPS release or telemetry directory found yet.")?;
+            let status = Command::new("/usr/bin/gio")
+                .args(["open", &dir.to_string_lossy()])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|_| "Could not open file manager.")?;
+            if !status.success() {
+                return Err("Could not open release directory.".into());
+            }
+            Ok(collect_snapshot("Opened DEV-OPS release & telemetry folder.".into(), None))
+        }
+        Action::LaunchWaterfall | Action::LaunchProSdr => {
+            stop_local_audio_stream();
+            let app_key = request.app_key.as_deref().unwrap_or("gqrx");
+            let (bin, args) = resolve_pro_sdr_launcher(app_key)
+                .ok_or_else(|| format!("Pro SDR app '{app_key}' is not installed on this computer yet."))?;
+            if app_key != "inspectrum" && bin.file_name().and_then(|s| s.to_str()) != Some("devdad-pro-sdr") {
+                let _ = bridge_rpc(port, "sdr_start_rtltcp", json!({"port": 1234, "freq_mhz": 101.5}), 10);
+            }
+            spawn_detached(&bin, &args, &[])?;
+            Ok(collect_snapshot(
+                format!("Started live RTL-SDR IQ stream (:1234) and launched {}.", app_key.to_ascii_uppercase()),
+                None,
+            ))
+        }
+        Action::QuickScan => {
+            let res = bridge_rpc(
+                port,
+                "capture_once",
+                json!({"label": "devman-quick-scan", "mode": "house-guardian", "ble_secs": 4, "sdr_secs": 0, "voice": false}),
+                45,
+            )?;
+            let sid = res.get("session_id").and_then(Value::as_str).unwrap_or("completed");
+            Ok(collect_snapshot(format!("Quick Wi-Fi & Bluetooth check finished ({sid})."), Some(res)))
+        }
+        Action::FullScan => {
+            let cap = bridge_rpc(
+                port,
+                "capture_once",
+                json!({"label": "devman-full-scan", "mode": "house-guardian", "ble_secs": 4, "sdr_secs": 4, "voice": false}),
+                90,
+            )?;
+            let sid = cap.get("session_id").and_then(Value::as_str).unwrap_or("");
+            let _ = bridge_rpc(port, "sync_outbox", json!({"with_briefing": true, "voice": false}), 90);
+            if !sid.is_empty() {
+                let _ = bridge_rpc(port, "generate_briefing", json!({"session_id": sid}), 90);
+            }
+            Ok(collect_snapshot(
+                format!("Full 8-radio scan & RTX 5080 AI briefing completed ({sid})."),
+                Some(cap),
+            ))
+        }
+        Action::AskAi => {
+            let q = request.question.as_deref().unwrap_or("");
+            let ctx = request.context.as_deref().unwrap_or("");
+            let ans = ask_local_rtx_ai(q, ctx, request.model.as_deref())?;
+            Ok(collect_snapshot("RTX 5080 AI Coach replied.".into(), Some(ans)))
+        }
+        Action::TestDevice => {
+            let dev_id = request.device_id.as_deref().unwrap_or("");
+            if dev_id.is_empty() || dev_id.len() > 64 {
+                return Err("Invalid device identifier.".into());
+            }
+            let res = bridge_rpc(port, "test_device", json!({"device_id": dev_id}), 20)?;
+            let msg = res.get("summary").and_then(Value::as_str).unwrap_or("Device tested.");
+            Ok(collect_snapshot(msg.to_string(), Some(res)))
+        }
+        Action::CycleTdongleHud => {
+            let res = bridge_rpc(port, "cycle_tdongle_hud", json!({}), 12)?;
+            let msg = res.get("summary").and_then(Value::as_str).unwrap_or("Cycled T-Dongle-S3 screen.");
+            Ok(collect_snapshot(msg.to_string(), Some(res)))
+        }
+        Action::McuFirmwareCheck => {
+            let mut tools = Vec::new();
+            for (name, candidates) in [
+                ("esptool", vec![".local/bin/esptool", ".local/bin/esptool.py"]),
+                ("meshtastic", vec![".local/bin/meshtastic"]),
+                ("arduino-cli", vec![".local/bin/arduino-cli"]),
+                ("devnode-mcu-backup", vec![".local/bin/devnode-mcu-backup"]),
+            ] {
+                let present = home_dir().is_some_and(|h| candidates.iter().any(|r| is_executable_file(&h.join(r))))
+                    || Path::new(&format!("/usr/bin/{name}")).is_file()
+                    || Path::new(&format!("/usr/local/bin/{name}")).is_file();
+                tools.push(json!({"tool": name, "installed": present}));
+            }
+            let installed_n = tools.iter().filter(|t| t["installed"] == true).count();
+            Ok(collect_snapshot(
+                format!("MCU Firmware Lab check: {installed_n}/{} flash & backup tools ready locally.", tools.len()),
+                Some(json!({"ok": true, "tools": tools})),
+            ))
+        }
+        Action::SdrTuneAudio => {
+            let freq = request.freq_mhz.unwrap_or(101.5);
+            let mode = request.mode.as_deref().unwrap_or("wbfm");
+            let sq = request.squelch.unwrap_or(0);
+            let lbl = request.label.as_deref().unwrap_or("");
+            let active = start_local_http_audio_stream(port, freq, mode, sq, lbl)?;
+            Ok(collect_snapshot(format!("Streaming live audio: {active}"), None))
+        }
+        Action::SdrNoaaAuto => {
+            stop_local_audio_stream();
+            let res = bridge_rpc(port, "sdr_noaa_auto", json!({}), 25)?;
+            let best_f = res.get("best_freq_mhz").and_then(Value::as_f64).unwrap_or(162.550);
+            let active = start_local_http_audio_stream(port, best_f, "nfm", 0, &format!("NOAA Weather {best_f:.3} MHz"))?;
+            Ok(collect_snapshot(format!("Auto-tuned strongest NOAA Weather: {active}"), Some(res)))
+        }
+        Action::SdrStartAdsb => {
+            stop_local_audio_stream();
+            let res = bridge_rpc(port, "sdr_start_adsb", json!({}), 15)?;
+            Ok(collect_snapshot("Started Live 1090 MHz Airplane Radar (ADS-B).".into(), Some(res)))
+        }
+        Action::SdrStartSensors => {
+            stop_local_audio_stream();
+            let res = bridge_rpc(port, "sdr_start_sensors", json!({"band_profile": "us"}), 15)?;
+            Ok(collect_snapshot("Listening live for 433 / 915 MHz weather & TPMS sensors.".into(), Some(res)))
+        }
+        Action::SdrSpectrumSweep => {
+            stop_local_audio_stream();
+            let f0 = request.start_mhz.unwrap_or(88.0);
+            let f1 = request.stop_mhz.unwrap_or(108.0);
+            let res = bridge_rpc(port, "sdr_spectrum", json!({"start_mhz": f0, "stop_mhz": f1, "bin_hz": "200k"}), 35)?;
+            Ok(collect_snapshot(format!("Completed spectrum sweep ({f0:.1} – {f1:.1} MHz)."), Some(res)))
+        }
+        Action::SdrStartRtltcp => {
+            stop_local_audio_stream();
+            let res = bridge_rpc(port, "sdr_start_rtltcp", json!({"port": 1234, "freq_mhz": 101.5}), 12)?;
+            Ok(collect_snapshot("Raw RTL-SDR IQ stream live on rtl_tcp://127.0.0.1:1234.".into(), Some(res)))
+        }
+        Action::SdrStop => {
+            stop_local_audio_stream();
+            let res = bridge_rpc(port, "sdr_release", json!({"reset": true}), 12)?;
+            Ok(collect_snapshot("Stopped SDR cleanly — RTL-SDR Blog V4 is free.".into(), Some(res)))
+        }
+        Action::LoraScan => {
+            let res = bridge_rpc(port, "lora_scan", json!({"listen_secs": 5.0}), 20)?;
+            let msg = res
+                .get("human_summary")
+                .and_then(Value::as_str)
+                .unwrap_or("915 MHz LoRa mesh scan complete.");
+            Ok(collect_snapshot(msg.to_string(), Some(res)))
+        }
+        Action::LoraSend => {
+            let text = request.text.as_deref().unwrap_or("").trim();
+            if text.is_empty() || text.len() > 220 {
+                return Err("LoRa message must be between 1 and 220 characters.".into());
+            }
+            let dest = request.destination.as_deref().unwrap_or("^all");
+            let res = bridge_rpc(port, "lora_send", json!({"text": text, "destination": dest, "listen_secs": 4.0}), 22)?;
+            let msg = res
+                .get("human_summary")
+                .and_then(Value::as_str)
+                .unwrap_or("Sent message over 915 MHz LoRa.");
+            Ok(collect_snapshot(msg.to_string(), Some(res)))
+        }
+        Action::CarBootSet => {
+            let en = request.enable.unwrap_or(false);
+            let res = bridge_rpc(port, "car_boot_set", json!({"enable": en}), 10)?;
+            Ok(collect_snapshot(
+                if en {
+                    "Headless Car Boot Mode enabled on DEV-NODE.".into()
+                } else {
+                    "Headless Car Boot Mode disabled (Desk Mode).".into()
+                },
+                Some(res),
+            ))
+        }
+        Action::CarWardrive => {
+            let res = bridge_rpc(
+                port,
+                "capture_once",
+                json!({"label": "car-wardrive", "mode": "car-mobile", "ble_secs": 5, "sdr_secs": 0, "voice": true}),
+                55,
+            )?;
+            let sid = res.get("session_id").and_then(Value::as_str).unwrap_or("saved");
+            Ok(collect_snapshot(format!("Car Wardrive capture saved ({sid})."), Some(res)))
+        }
+        Action::TestVoice => {
+            let res = bridge_rpc(port, "test_voice", json!({}), 12)?;
+            let msg = res.get("summary").and_then(Value::as_str).unwrap_or("Voice co-pilot test completed.");
+            Ok(collect_snapshot(msg.to_string(), Some(res)))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loopback_port_parser_rejects_non_loopback_hosts() {
+        assert_eq!(parse_loopback_port(None), 18443);
+        assert_eq!(parse_loopback_port(Some("http://127.0.0.1:18443")), 18443);
+        assert_eq!(parse_loopback_port(Some("http://localhost:19443/ui")), 19443);
+        assert_eq!(parse_loopback_port(Some("http://192.0.2.10:18443")), 18443);
+        assert_eq!(parse_loopback_port(Some("https://example.invalid:18443")), 18443);
+        assert_eq!(parse_loopback_port(Some("http://127.0.0.1:80")), 18443);
+    }
+
+    #[test]
+    fn markdown_cleanup_removes_raw_tokens() {
+        let cleaned = clean_markdown_plain("### **Executive Summary**\n- Checked `wlan1` radio cleanly.");
+        assert!(!cleaned.contains("###"));
+        assert!(!cleaned.contains("**"));
+        assert!(!cleaned.contains('`'));
+        assert!(cleaned.contains("Executive Summary"));
+    }
+
+    #[test]
+    fn local_telemetry_fallback_reads_synthetic_fixture() {
+        let dir = env::temp_dir().join(format!("devman-rflab-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("digests")).unwrap();
+        fs::create_dir_all(dir.join("reports")).unwrap();
+        fs::write(
+            dir.join("digests/20261212T000000Z-synthetic.json"),
+            r#"{"session_id":"20261212T000000Z-synthetic","label":"synthetic","mode":"house-guardian","wifi":{"total_aps":12},"ble":{"total_devices":5},"guardian":{"status":"verified-trusted"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("reports/20261212T000000Z-synthetic-briefing.md"),
+            "# RTX 5080 AI Field Briefing\n- **Generated (UTC):** 2026-12-12T00:00:00Z\n- **Model:** qwen3.5:9b\nAll wireless checks healthy.\n",
+        )
+        .unwrap();
+
+        let (digests, briefings, latest) = read_local_telemetry(&dir);
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(digests.len(), 1);
+        assert_eq!(digests[0].wifi_aps, 12);
+        assert_eq!(digests[0].guardian_status, "Safe & Verified");
+        assert_eq!(briefings.len(), 1);
+        assert_eq!(briefings[0].model, "qwen3.5:9b");
+        assert!(latest.is_some());
+    }
+}

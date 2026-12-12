@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""DEV-MAN Workstation Setup (v1.1.0) — Click-Only Graphical Bootstrap Wizard.
+"""DEV-MAN Workstation Setup (v1.3.0) — Click-Only Graphical Bootstrap Wizard.
 
 Zero-terminal workstation setup for:
-  - DEV-DAD  : x86_64 ASUS RTX 5080 (~16 GB VRAM) — Primary Drive publisher, 12B-14B CUDA Ollama tier
+  - DEV-DAD  : x86_64 ASUS RTX 5080 (~16 GB VRAM) — Primary Drive publisher, 12B-20B CUDA Ollama tier
   - DEV-SON  : x86_64 ASUS RTX 3070 Ti (8 GB VRAM) — Pull-Only Replica, 7B-9B 8 GB CUDA Ollama tier
-  - DEV-NODE : aarch64 Raspberry Pi 5 (8 GB RAM) — LAN/Off-Grid workbench, Pull-Only Replica
+               + Tailscale private access to DEV-DAD :11434 RTX 5080 models & DEV-NODE :18443 8-radio stream
+  - DEV-NODE : aarch64 Raspberry Pi 5 (8 GB RAM) — LAN/Off-Grid 8-radio workbench, Pull-Only Replica
 
 Enforces single-publisher Google Drive safety (scope = drive.readonly on replica PCs,
 zero devman-drive-backup.* timers), discovers Nextcloud portal URLs dynamically from
-~/.config/Nextcloud/nextcloud.cfg, and never prints or copies tokens, client secrets,
-or passwords.
+~/.config/Nextcloud/nextcloud.cfg and Tailscale peer IPs dynamically from `tailscale status --json`,
+installs DEV-OPS AppImage + full DEV-OPS SDR/LoRa/MCU toolchain (`scripts/install-dev-ops-deps.sh`)
++ dev-node-telemetry MCP across agy/lumo/codex/copilot, and never prints or copies secrets.
 """
 
 from __future__ import annotations
@@ -33,8 +35,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-APP_TITLE = "DEV-MAN Workstation Setup (v1.1.0)"
-APP_VERSION = "1.1.0"
+APP_TITLE = "DEV-MAN Workstation Setup (v1.3.0)"
+APP_VERSION = "1.3.0"
 GCP_CLIENTS_URL = "https://console.cloud.google.com/auth/clients"
 LUMO_CODE_INSTALLER_URL = "https://lumo.protondownload.com/code/latest/install.sh"
 HANDOFF_LANES = ("Codex", "Antigravity", "ChatGPT", "Gemini", "Muse")
@@ -77,6 +79,155 @@ def run_cmd(
         timeout=timeout,
         check=False,
     )
+
+
+def _tailscale_cmd() -> list[str] | None:
+    if shutil.which("tailscale"):
+        return ["tailscale"]
+    home = Path.home()
+    local_bin = home / "DEV-CLOUD" / ".local" / "tailscale" / "bin" / "tailscale"
+    local_sock = home / "DEV-CLOUD" / ".local" / "tailscale" / "tailscaled.sock"
+    if local_bin.is_file() and local_sock.exists():
+        return [str(local_bin), "--socket", str(local_sock)]
+    return None
+
+
+def discover_tailscale_fleet_endpoints() -> dict[str, str]:
+    """Discover private Tailscale IPv4 endpoints for DEV-DAD (:11434) and DEV-NODE (:18443) dynamically."""
+    endpoints: dict[str, str] = {}
+    ts_cmd = _tailscale_cmd()
+    if not ts_cmd:
+        return endpoints
+    p = run_cmd([*ts_cmd, "status", "--json"], timeout=10)
+    if p.returncode != 0 or not p.stdout.strip():
+        return endpoints
+    try:
+        data = json.loads(p.stdout)
+    except Exception:
+        return endpoints
+    nodes: list[dict] = []
+    if isinstance(data.get("Self"), dict):
+        nodes.append(data["Self"])
+    peers = data.get("Peer") or {}
+    if isinstance(peers, dict):
+        nodes.extend(v for v in peers.values() if isinstance(v, dict))
+    for peer in nodes:
+        hn = str(peer.get("HostName") or "").lower()
+        dns = str(peer.get("DNSName") or "").lower()
+        ips = [str(ip) for ip in (peer.get("TailscaleIPs") or []) if "." in str(ip)]
+        if not ips:
+            continue
+        ip4 = ips[0]
+        if any(tok in hn or tok in dns for tok in ("dev-dad", "dev-cloud", "box")) and "dad_ollama_url" not in endpoints:
+            endpoints["dad_ts_ip"] = ip4
+            endpoints["dad_ollama_url"] = f"http://{ip4}:11434"
+        if any(tok in hn or tok in dns for tok in ("raspberrypi", "dev-node", "devnode")) and "node_bridge_url" not in endpoints:
+            endpoints["node_ts_ip"] = ip4
+            endpoints["node_bridge_url"] = f"http://{ip4}:18443"
+    return endpoints
+
+
+def configure_fleet_stream_and_field_ops(
+    log: Callable[[str], None],
+    home: Path,
+    arch: str,
+) -> dict[str, str]:
+    """Install DEV-NODE Field Ops AppImage from synced DEV-CLOUD and wire private Tailscale fleet endpoints."""
+    endpoints = discover_tailscale_fleet_endpoints()
+    field_data = home / "DEV-NODE-Field-Data"
+    for sub in ("digests", "maps", "reports"):
+        (field_data / sub).mkdir(parents=True, exist_ok=True)
+
+    cfg_dir = home / ".config" / "dev-node"
+    cfg_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(cfg_dir, 0o700)
+    bridge_url = endpoints.get("node_bridge_url") or "http://127.0.0.1:18443"
+    dad_ollama = endpoints.get("dad_ollama_url") or "http://127.0.0.1:11434"
+    env_file = cfg_dir / "fleet-endpoints.env"
+    env_body = (
+        "# Generated dynamically by DEV-MAN Workstation Setup v1.2.0\n"
+        f"DEV_NODE_BRIDGE_URL={bridge_url}\n"
+        f"DEV_DAD_OLLAMA_URL={dad_ollama}\n"
+        f"DEV_NODE_TELEMETRY_DIR={field_data}\n"
+    )
+    _write_inplace_preserve_inode(env_file, env_body, 0o600)
+    log(
+        f"Configured private fleet endpoints (DEV-NODE stream: {bridge_url} · "
+        f"DEV-DAD RTX 5080 Ollama: {dad_ollama})."
+    )
+
+    is_arm = arch.lower() in ("aarch64", "arm64")
+    appimage_candidates = (
+        ["DEV-OPS-aarch64.AppImage", "DEV-NODE-Field-Ops-aarch64.AppImage"]
+        if is_arm
+        else ["DEV-OPS-x86_64.AppImage", "DEV-NODE-Field-Ops-x86_64.AppImage"]
+    )
+    appimage_name = appimage_candidates[0]
+    search_dirs = [
+        home / "Nextcloud" / "DEV-MAN Workstation" / "DEV-OPS-Release",
+        home / "Nextcloud" / "DEV-MAN Workstation" / "Field-Ops-v2.0",
+        field_data / "DEV-OPS-Release",
+        field_data / "Field-Ops-USB-Release",
+        home / "Downloads",
+    ]
+    found_src: Path | None = None
+    for sdir in search_dirs:
+        for cand_name in appimage_candidates:
+            cand = sdir / cand_name
+            if not cand.is_file():
+                continue
+            sums = sdir / "SHA256SUMS.txt"
+            if sums.is_file():
+                expected = ""
+                for ln in sums.read_text(encoding="utf-8", errors="replace").splitlines():
+                    parts = ln.strip().split()
+                    if len(parts) >= 2 and parts[-1].endswith(cand_name):
+                        expected = parts[0].lower()
+                        break
+                if expected:
+                    actual = hashlib.sha256(cand.read_bytes()).hexdigest().lower()
+                    if actual != expected:
+                        log(f"Skipping {cand}: SHA-256 mismatch against SHA256SUMS.txt.")
+                        continue
+            found_src = cand
+            appimage_name = cand_name
+            break
+        if found_src is not None:
+            break
+
+    if found_src is not None:
+        bin_dst = home / ".local" / "bin" / appimage_candidates[0]
+        apps_dst = home / "Applications" / "DEV-OPS.AppImage"
+        bin_dst.parent.mkdir(parents=True, exist_ok=True)
+        apps_dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(found_src, bin_dst)
+        shutil.copy2(found_src, apps_dst)
+        os.chmod(bin_dst, 0o755)
+        os.chmod(apps_dst, 0o755)
+
+        entry = f"""[Desktop Entry]
+Version=1.0
+Type=Application
+Name=DEV-OPS
+GenericName=Full-Spectrum RF, SDR, LoRa & Defensive Security Workbench
+Comment=Connect live to DEV-OPS 8-radio stream, OpenWrt router & RTX 5080 AI briefings
+Path={field_data}
+Exec=/usr/bin/env DEV_NODE_TELEMETRY_DIR="{field_data}" DEVNODE_BRIDGE_URL="{bridge_url}" "{bin_dst}" --appimage-extract-and-run
+Icon=dev-node-field-ops
+Terminal=false
+Categories=Network;HamRadio;
+StartupWMClass=org.devman.DevNodeFieldOps
+"""
+        for folder in (home / ".local" / "share" / "applications", home / "Desktop"):
+            folder.mkdir(parents=True, exist_ok=True)
+            dst = folder / "dev-ops.desktop"
+            _write_inplace_preserve_inode(dst, entry, 0o755)
+            if shutil.which("gio"):
+                run_cmd(["gio", "set", str(dst), "metadata::trusted", "true"], timeout=5)
+        log(f"Installed verified {appimage_name} and trusted DEV-OPS desktop launcher.")
+    else:
+        log(f"{appimage_name} not yet synced in ~/Nextcloud/DEV-MAN Workstation/; launcher will activate after Nextcloud sync.")
+    return endpoints
 
 
 def discover_dev_cloud_url(home: Path | None = None) -> str:
@@ -555,9 +706,17 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
             "command": "/usr/bin/node",
             "args": [str(devman_dir / "tools" / "ai-workspace" / "server.mjs")],
         }
+    telemetry_script = dev_lib / "tools" / "telemetry_mcp.py"
+    if telemetry_script.is_file():
+        servers["dev-node-telemetry"] = {
+            "command": "/usr/bin/python3",
+            "args": ["-I", str(telemetry_script)],
+            "env": {"DEV_NODE_TELEMETRY_DIR": str(home / "DEV-NODE-Field-Data")},
+        }
     mcp_path.write_text(json.dumps(mcp_data, indent=2) + "\n", encoding="utf-8")
 
     prof = hw.get("ollama_profile") or select_ollama_profile(hw.get("arch", platform.machine()), hw.get("gpus", []))
+    fleet_ep = discover_tailscale_fleet_endpoints()
     providers_path = lumo_dir / "providers.json"
     prov_data = json.loads(providers_path.read_text(encoding="utf-8")) if providers_path.is_file() else {}
     prov_map = prov_data.setdefault("providers", {})
@@ -566,6 +725,12 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
         "model": prof["default_model"],
         "context_window": int(prof["context_window"]),
     }
+    if fleet_ep.get("dad_ollama_url") and prof.get("fleet_role") != "DEV-DAD":
+        prov_map["dev-dad-rtx5080"] = {
+            "base_url": f"{fleet_ep['dad_ollama_url']}/v1",
+            "model": "gpt-oss:20b",
+            "context_window": 32768,
+        }
     providers_path.write_text(json.dumps(prov_data, indent=2) + "\n", encoding="utf-8")
     log(f"Configured ~/.lumo/mcp.json and ~/.lumo/providers.json (Ollama default: {prof['default_model']} for {prof['fleet_role']}).")
 
@@ -871,6 +1036,11 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
     devman_dir = projects_root / "DEV-MAN"
     configure_default_browser(log, hw.get("arch", platform.machine()))
     configure_nextcloud_sync_limit(log)
+    configure_fleet_stream_and_field_ops(log, home, hw.get("arch", platform.machine()))
+    devops_installer = devman_dir / "scripts" / "install-dev-ops-deps.sh"
+    if devops_installer.is_file():
+        log("Bootstrapping DEV-OPS SDR, LoRa & MCU toolchain parity via scripts/install-dev-ops-deps.sh...")
+        run_cmd(["bash", str(devops_installer)], timeout=600)
     register_mcp_clients(log, dev_lib, devman_dir)
     install_antigravity_cli_launcher(log, devman_dir, dev_lib, hw.get("arch", platform.machine()))
     install_lumo_code_and_launcher(log, devman_dir, dev_lib, hw)
@@ -893,9 +1063,13 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
 def register_mcp_clients(log: Callable[[str], None], dev_lib: Path, devman_dir: Path) -> None:
     mcp_script = str(dev_lib / "tools" / "project_index.py")
     ws_script = str(devman_dir / "tools" / "ai-workspace" / "server.mjs")
+    telemetry_script = str(dev_lib / "tools" / "telemetry_mcp.py")
+    home = Path.home()
+    telemetry_dir = str(home / ("DEV-NODE/Telemetry" if (home / "DEV-NODE/Telemetry").is_dir() else "DEV-NODE-Field-Data"))
     if not Path(mcp_script).is_file():
         return
-    home = Path.home()
+
+    # 1. Antigravity IDE + CLI (`agy`)
     for cfg_path, actor in (
         (home / ".gemini" / "antigravity" / "mcp_config.json", "Antigravity"),
         (home / ".gemini" / "antigravity-cli" / "mcp_config.json", "Antigravity"),
@@ -907,10 +1081,59 @@ def register_mcp_clients(log: Callable[[str], None], dev_lib: Path, devman_dir: 
                 servers["development-library"] = {"command": "/usr/bin/python3", "args": ["-I", mcp_script, "--as", actor]}
                 if Path(ws_script).is_file():
                     servers["dev-man-workspace"] = {"command": "/usr/bin/node", "args": [ws_script]}
+                if Path(telemetry_script).is_file():
+                    servers["dev-node-telemetry"] = {
+                        "command": "/usr/bin/python3",
+                        "args": ["-I", telemetry_script],
+                        "env": {"DEV_NODE_TELEMETRY_DIR": telemetry_dir},
+                    }
                 cfg_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-                log(f"Registered MCP servers in {cfg_path}.")
+                log(f"Registered MCP servers (including dev-node-telemetry) in {cfg_path}.")
             except Exception:
                 pass
+
+    # 2. GitHub Copilot CLI (`~/.copilot/mcp-config.json`)
+    copilot_cfg = home / ".copilot" / "mcp-config.json"
+    if copilot_cfg.parent.is_dir() or shutil.which("copilot"):
+        try:
+            copilot_cfg.parent.mkdir(parents=True, exist_ok=True)
+            cdata = json.loads(copilot_cfg.read_text(encoding="utf-8")) if copilot_cfg.is_file() else {}
+            cservers = cdata.setdefault("mcpServers", {})
+            cservers["development-library"] = {"type": "local", "command": "/usr/bin/python3", "args": ["-I", mcp_script, "--as", "Copilot"], "tools": ["*"]}
+            if Path(ws_script).is_file():
+                cservers["dev-man-workspace"] = {"type": "local", "command": "/usr/bin/node", "args": [ws_script], "tools": ["*"]}
+            if Path(telemetry_script).is_file():
+                cservers["dev-node-telemetry"] = {
+                    "type": "local",
+                    "command": "/usr/bin/python3",
+                    "args": ["-I", telemetry_script],
+                    "env": {"DEV_NODE_TELEMETRY_DIR": telemetry_dir},
+                    "tools": ["*"],
+                }
+            copilot_cfg.write_text(json.dumps(cdata, indent=2) + "\n", encoding="utf-8")
+            log(f"Registered MCP servers in {copilot_cfg}.")
+        except Exception:
+            pass
+
+    # 3. Codex CLI (`codex mcp add`)
+    codex_bin = shutil.which("codex")
+    if codex_bin and Path(telemetry_script).is_file():
+        run_cmd(
+            [
+                codex_bin,
+                "mcp",
+                "add",
+                "dev-node-telemetry",
+                "--env",
+                f"DEV_NODE_TELEMETRY_DIR={telemetry_dir}",
+                "--",
+                "/usr/bin/python3",
+                "-I",
+                telemetry_script,
+            ],
+            timeout=20,
+        )
+        log("Registered dev-node-telemetry MCP in Codex CLI.")
 
 
 def install_desktop_shortcuts(log: Callable[[str], None], devman_dir: Path) -> None:

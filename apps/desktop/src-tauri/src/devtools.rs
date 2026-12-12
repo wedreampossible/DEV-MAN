@@ -1225,7 +1225,8 @@ mod tests {
                 "backup::sync_hub",
                 "inbox::provider_brief_inbox",
                 "source::ai_source_excerpt",
-                "npu::npu_latest_profile"
+                "npu::npu_latest_profile",
+                "rflab::rf_lab"
             ]
         );
 
@@ -1239,7 +1240,7 @@ mod tests {
             assert!(builder.contains(permission));
         }
         let sessions = include_str!("../capabilities/provider-session.json");
-        assert!(sessions.contains(r#""permissions": ["allow-open-provider-session", "allow-paired-session", "allow-drive-backup", "allow-sync-hub", "allow-provider-brief-inbox"]"#));
+        assert!(sessions.contains(r#""permissions": ["allow-open-provider-session", "allow-paired-session", "allow-drive-backup", "allow-sync-hub", "allow-provider-brief-inbox", "allow-rf-lab"]"#));
         for capability in [projects, devtools, builder, sessions] {
             assert!(capability.contains(r#""local": true"#) && capability.contains(r#""webviews": ["main"]"#));
             assert!(!capability.contains("windows") && !capability.contains("remote") && !capability.contains('*'));
@@ -1252,7 +1253,7 @@ mod tests {
             "builder_list_templates", "builder_list_inventory", "builder_list_plans", "builder_get_plan",
             "builder_create_item", "builder_update_item", "builder_create_plan", "builder_set_task", "builder_set_decision",
             "builder_get_parts", "builder_set_part", "builder_finish_build", "builder_list_restock", "builder_receive_part",
-            "get_system_discovery", "ai_list_models", "ai_chat", "ai_source_excerpt", "npu_latest_profile", "open_provider_session", "paired_session", "drive_backup", "sync_hub", "provider_brief_inbox"
+            "get_system_discovery", "ai_list_models", "ai_chat", "ai_source_excerpt", "npu_latest_profile", "open_provider_session", "paired_session", "drive_backup", "sync_hub", "provider_brief_inbox", "rf_lab"
         ] {
             assert!(build.contains(&format!("\"{command}\"")));
         }

@@ -7,6 +7,7 @@
   import ProjectBuilder from './ProjectBuilder.svelte';
   import ProjectReadiness from './ProjectReadiness.svelte';
   import Projects from './Projects.svelte';
+  import RfLab from './RfLab.svelte';
   import SystemIntelligence from './SystemIntelligence.svelte';
   import WorkspaceSwitcher from './WorkspaceSwitcher.svelte';
   import StudioHome from './StudioHome.svelte';
@@ -115,6 +116,8 @@
         <DriveBackup/>
       {:else if active === 'Development Tools'}
         <DevelopmentTools/>
+      {:else if active === 'DEV-OPS'}
+        <RfLab/>
       {:else if active === 'AI Collaboration'}
         <AICollaboration/>
       {:else if active === 'Workspace guide'}
