@@ -50,11 +50,11 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
   {
     id: 'dev-nas',
     name: 'DEV-NAS',
-    hardware: 'Intel NUC11PAHi5 · 11th Gen Core i5-1135G7 · Intel Iris Xe QuickSync · 16 GiB RAM · NVMe + External 1 TB Vault',
+    hardware: 'Intel NUC11PAHi5 · 11th Gen Core i5-1135G7 · Intel Iris Xe Graphics · 16 GB RAM · 233 GiB ext4 SSD + External Media Drive',
     os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma Wayland)',
-    role: 'Dedicated Fleet NAS, Jellyfin Hardware-Transcode Media Streamer (:8096), MiniDLNA (:8200), Aria2/AriaNg + qBittorrent Download Manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV Vault (:8088), Nextcloud Hub (:8444), OpenWrt DEV-ROUTER controller, and :18445 Health Bridge.',
-    syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 devman-drive-backup.* units). Runtime LAN/Tailscale endpoints and secrets live strictly in ~/.config/devman/fleet-local-overrides.json (0600) and ~/.config/dev-nas/*.env (0600).',
-    defaultStatus: 'DONE',
+    role: 'Always-on Pull-Only Google Drive replica, local NAS/archive target, DEV-OPS :18443 live 8-radio stream + DEV-DAD :11434 RTX 5080 AI viewer (Intel Iris Xe integrated-GPU profile via devman-workstation-setup v1.3.3 — skips local CUDA), Jellyfin QuickSync streamer (:8096), Aria2/AriaNg + qBittorrent download manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV vault (:8088), Nextcloud Hub (:8444), OpenWrt DEV-ROUTER controller, and :18445 health bridge.',
+    syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 devman-drive-backup.* upload timers). External media drives are inspected read-only and never formatted or repartitioned; endpoints and secrets live strictly in local 0600 config files.',
+    defaultStatus: 'IN PROGRESS',
   },
   {
     id: 'dev-node',
@@ -70,7 +70,7 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     name: 'DEV-SON',
     hardware: 'ASUS ROG Zephyrus M16 GU603ZW · RTX 3070 Ti (8 GB VRAM)',
     os: 'Kubuntu LTS (x86_64)',
-    role: 'Secondary workstation enrolled via devman-workstation-setup .deb (8 GB VRAM local Ollama tier + tailnet access to DEV-DAD :11434 & DEV-NODE :18443). Enrollment Steps 1-3 are DONE; Step 4 remains PENDING.',
+    role: 'Secondary workstation enrolled via devman-workstation-setup v1.3.3 .deb (8 GB VRAM local Ollama tier + tailnet access to DEV-DAD :11434 & DEV-NODE :18443). Enrollment Steps 1-3 are DONE; Step 4 remains PENDING.',
     syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 duplicate Drive snapshot timers).',
     defaultStatus: 'PENDING',
   },
@@ -206,15 +206,19 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     id: 'dev-restore',
     name: 'DEV-RESTORE (~/DEV-RESTORE)',
     category: 'Phone Backup & Recovery',
-    summary: 'PENDING build: PySide6 GUI + devrestore CLI for complete rooted-phone backup/restore, firmware unpacking, boot-image patch proofs on PC copies, and dry-run-proven flashing plans. No flashing in the build task.',
-    safetyNote: 'Backups only to ~/Android-Backups (0700) and firmware only to ~/Android-Firmware; never Git, Drive, or DEV-CLOUD. Play Integrity spoofing permanently excluded.',
-    defaultStatus: 'PENDING',
+    summary: 'DONE: PySide6 GUI + devrestore CLI (1.0.0) for complete 4-tier rooted-phone backup/restore, firmware payload.bin/factory unpacking, boot-image patch proofs on PC copies, and dry-run-proven fastboot/fastbootd routing.',
+    safetyNote: 'Backups live exclusively in ~/Phone-Backups (symlinked as ~/Android-Backups, mode 0700 + DO-NOT-SYNC guard) and firmware in ~/Android-Firmware; never Git, Drive, or DEV-CLOUD. Play Integrity spoofing permanently excluded.',
+    defaultStatus: 'DONE',
     detectKey: 'dev_restore',
+    launchKey: 'dev_restore',
+    launchLabel: 'Launch DEV-RESTORE',
+    folderKey: 'dev_restore_folder',
+    folderLabel: 'Open DEV-RESTORE Folder',
     details: [
-      'Approved 5-target list: (1) Pixel 11 Pro XL (generic Pixel, runtime codename discovery, factory/OTA, init_boot), (2) OnePlus 7 Pro guacamole (physical A/B, no super, boot patching), (3) OnePlus 9 Pro lemonadep (dynamic/super, vendor_boot), (4) OnePlus 15 (init_boot, my_* partitions, anti-rollback), (5) Generic A/B fallback',
-      'Centrepiece: EFS/persist/modem identity + dual-slot boot chain + streamed raw partitions + userdata/apps/Magisk modules/NetHunter chroot archives, one verified manifest, honest FBE device-bound restore limits',
-      'Patch adapters Magisk/KernelSU/KernelSU-Next/APatch/SukiSU/Wild_KSU with kernel/KMI compatibility refusals; this 4.14 non-GKI phone is Magisk-only unless an adapter proves otherwise on a PC copy',
-      'Firmware payload.bin/factory unpacking, bootloader-vs-fastbootd dry-run routing, SOS panel, desktop icon DEV-RESTORE + DEV-RESTORE Folder link',
+      'DONE: 86/86 pytest tests passing (Play Integrity spoofing permanent exclusion test green, 4.14 non-GKI kernel adapter refusals, remote stderr tar-stream isolation, and vault path boundary refusals)',
+      'DONE: First complete 4-tier verified read-only OnePlus 7 Pro (guacamole) backup verified ([good], 0 hash mismatches: Tier 1 EFS/persist/modem identity, Tier 2 dual-slot boot chain, Tier 3 dual-hashed zstd OS partitions, Tier 4 Magisk + user APKs + sdcard + Kali arm64 chroot) in local 0700 vault',
+      'Approved 5-target profiles present: (1) Pixel 11 Pro XL (runtime codename discovery, factory/OTA, init_boot), (2) OnePlus 7 Pro guacamole (physical A/B, no super, boot), (3) OnePlus 9 Pro lemonadep (dynamic/super), (4) OnePlus 15 (init_boot, my_* partitions, anti-rollback), (5) Generic A/B fallback',
+      'Clean application source archive only (DEV-RESTORE-source.tar.gz, 0 .img/.bin/.zst/.apk device dumps) staged in private Google Drive backup',
     ],
   },
   {
@@ -374,5 +378,40 @@ Backup & Verification Loop (Watch -> Retry -> Verify):
 2. Run read-only full-flash backups via esp32br into ~/ESP32-Backups/<label>-<mac>-<timestamp>/ with automatic partition table detection and SHA-256 verification.
 3. Verify each saved backup folder with esp32br verify (100% SHA-256 pass) and re-check that ~/esp32-dev/ESP32-Backup-Recovery and ~/ESP32-Backup-Recovery-Portable contain 0 flash dumps.
 4. Report exact chip, flash size, folder path, and SHA-256 receipt in plain words, and explicitly confirm: "Nothing flashed, wiped, formatted, or deleted."`,
+  },
+  {
+    id: 'enroll-sync-dev-nas-nuc11',
+    number: 6,
+    title: 'Enroll & Sync DEV-NAS Intel NUC11PAHi5 Replica & Storage Node',
+    person: '<OWNER_NAME>',
+    device: '<DEV_NAS_DEVICE>',
+    app: 'Antigravity CLI in Konsole',
+    folder: '<DEV_NAS_HOME>',
+    pasteTarget: 'Antigravity CLI in Konsole on DEV-NAS',
+    body: `Person: <OWNER_NAME>
+Device: <DEV_NAS_DEVICE>
+App: Antigravity CLI in Konsole
+Folder: <DEV_NAS_HOME>
+Paste Target: Antigravity CLI in Konsole on DEV-NAS
+
+Mandatory Operating Rules:
+- Check pgrep -af 'muse|agy|rclone|devman-drive-backup' first (one mutating agent per repo).
+- Scan hardware, OS, mounts, and installed tools BEFORE installing anything; use official Kubuntu/upstream sources + SHA-256 verification only.
+- STRICT PULL-ONLY REPLICA RULE: Configure Google Drive rclone strictly with scope = drive.readonly and 0 devman-drive-backup.* systemd units (DEV-DAD is the sole Google Drive publisher).
+- NEVER format, wipe, repartition, erase, or delete anything on the internal 233 GiB ext4 SSD or external storage drives (<DEV_NAS_MEDIA>/... or /srv/dev-nas).
+- NEVER sync secrets, tokens, keys, ~/Phone-Backups (0700), ~/ESP32-Backups (0700), or MCU-Flash dumps. Keep Play Integrity spoofing permanently excluded.
+- Use literal statuses only: DONE, IN PROGRESS, PENDING, UNCONFIRMED, ON HOLD.
+
+Enrollment & Verification Loop (Background Watcher + Watch -> Fix/Retry -> Confirm):
+1. Scan & Record Baseline First: Verify Intel NUC11PAHi5 (Core i5-1135G7, Intel Iris Xe integrated GPU — skip NVIDIA CUDA cleanly), 16 GB RAM, internal SSD free space (df -h /), read-only external disk status (lsblk -f, <DEV_NAS_MEDIA>/... and /srv/dev-nas without modifying partitions), OpenSSH server, and Tailscale status.
+2. Tailscale & Pull-Only Google Drive Replica: Verify Tailscale connection (tailnet-only, 0 public Funnel) and Pull-Only Google Drive mirror (rclone copy gdrive:DEV-MAN ~/Development\\ Library/Cloud\\ Backup with scope=drive.readonly; verify_backups.py 0 errors across all 7 groups; confirm 0 devman-drive-backup.* units).
+3. Intel Iris Xe Workstation Bootstrap (v1.3.3): Pull latest origin/main in ~/DEV-MAN (or install verified devman-workstation-setup_1.3.3_all.deb), skip CUDA requirements cleanly, and pre-wire Lumo Code + DEV-OPS to reach DEV-DAD's private Tailscale RTX 5080 (:11434) and DEV-NODE's private Tailscale 8-radio stream (:18443).
+4. Build & Install Clean Fleet Apps + Local-Only 0700 Vaults:
+   - Build & launch production Open DEV-MAN (--release) with embedded DEV-OPS, DEV-NAS, and Fleet & Tools Registry + validated "Open DEV-MAN" desktop icon.
+   - Install standalone DEV-OPS (DEV-OPS-x86_64.AppImage, SHA-256 verified, --smoke-test RC=0) + "DEV-OPS" desktop icon.
+   - Install clean ESP32 Backup & Recovery (esp32br 1.0.0 from verified source/AppImage, 68/68 pytest green, local-only ~/ESP32-Backups mode 0700 + DO-NOT-SYNC.txt, desktop icon + folder link).
+   - Install clean DEV-RESTORE (~/DEV-RESTORE from verified DEV-RESTORE-source.tar.gz, 86/86 pytest green incl. Play Integrity exclusion, local-only ~/Phone-Backups mode 0700 + DO-NOT-SYNC.txt, "DEV-RESTORE" desktop icon + "DEV-RESTORE Folder" link).
+5. End-to-End Verification Gate: Prove svelte-check (0 errors/warnings), cargo test, 22/22 catalog tests, esp32br + devrestore pytest suites, live curl to DEV-NODE :18443/health (8/8 radios), DEV-DAD :11434/api/tags (5 RTX 5080 models), and local :18445/health NAS bridge all pass.
+6. Report in plain words with exact versions, hashes, and mount space, and explicitly confirm: "Nothing flashed, wiped, formatted, or deleted."`,
   },
 ];

@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""DEV-MAN Workstation Setup (v1.3.0) — Click-Only Graphical Bootstrap Wizard.
+"""DEV-MAN Workstation Setup (v1.3.3) — Click-Only Graphical Bootstrap Wizard.
 
 Zero-terminal workstation setup for:
   - DEV-DAD  : x86_64 ASUS RTX 5080 (~16 GB VRAM) — Primary Drive publisher, 12B-20B CUDA Ollama tier
+  - DEV-NAS  : x86_64 Intel NUC11PAHi5 (Core i5-1135G7, Intel Iris Xe iGPU, 16 GB RAM) — Pull-Only Replica,
+               skips NVIDIA CUDA cleanly & routes Lumo Code + DEV-OPS to DEV-DAD :11434 RTX 5080 & DEV-NODE :18443
   - DEV-SON  : x86_64 ASUS RTX 3070 Ti (8 GB VRAM) — Pull-Only Replica, 7B-9B 8 GB CUDA Ollama tier
                + Tailscale private access to DEV-DAD :11434 RTX 5080 models & DEV-NODE :18443 8-radio stream
   - DEV-NODE : aarch64 Raspberry Pi 5 (8 GB RAM) — LAN/Off-Grid 8-radio workbench, Pull-Only Replica
@@ -35,8 +37,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-APP_TITLE = "DEV-MAN Workstation Setup (v1.3.0)"
-APP_VERSION = "1.3.0"
+APP_TITLE = "DEV-MAN Workstation Setup (v1.3.3)"
+APP_VERSION = "1.3.3"
 GCP_CLIENTS_URL = "https://console.cloud.google.com/auth/clients"
 LUMO_CODE_INSTALLER_URL = "https://lumo.protondownload.com/code/latest/install.sh"
 HANDOFF_LANES = ("Codex", "Antigravity", "ChatGPT", "Gemini", "Muse")
@@ -124,6 +126,9 @@ def discover_tailscale_fleet_endpoints() -> dict[str, str]:
         if any(tok in hn or tok in dns for tok in ("raspberrypi", "dev-node", "devnode")) and "node_bridge_url" not in endpoints:
             endpoints["node_ts_ip"] = ip4
             endpoints["node_bridge_url"] = f"http://{ip4}:18443"
+        if any(tok in hn or tok in dns for tok in ("devnas", "dev-nas")) and "nas_bridge_url" not in endpoints:
+            endpoints["nas_ts_ip"] = ip4
+            endpoints["nas_bridge_url"] = f"http://{ip4}:18445"
     return endpoints
 
 
@@ -143,17 +148,20 @@ def configure_fleet_stream_and_field_ops(
     os.chmod(cfg_dir, 0o700)
     bridge_url = endpoints.get("node_bridge_url") or "http://127.0.0.1:18443"
     dad_ollama = endpoints.get("dad_ollama_url") or "http://127.0.0.1:11434"
+    nas_bridge = endpoints.get("nas_bridge_url") or "http://127.0.0.1:18445"
     env_file = cfg_dir / "fleet-endpoints.env"
     env_body = (
-        "# Generated dynamically by DEV-MAN Workstation Setup v1.2.0\n"
+        "# Generated dynamically by DEV-MAN Workstation Setup v1.3.3\n"
         f"DEV_NODE_BRIDGE_URL={bridge_url}\n"
         f"DEV_DAD_OLLAMA_URL={dad_ollama}\n"
+        f"OLLAMA_API_BASE={dad_ollama}\n"
+        f"DEV_NAS_BRIDGE_URL={nas_bridge}\n"
         f"DEV_NODE_TELEMETRY_DIR={field_data}\n"
     )
     _write_inplace_preserve_inode(env_file, env_body, 0o600)
     log(
         f"Configured private fleet endpoints (DEV-NODE stream: {bridge_url} · "
-        f"DEV-DAD RTX 5080 Ollama: {dad_ollama})."
+        f"DEV-DAD RTX 5080 Ollama: {dad_ollama} · DEV-NAS vault: {nas_bridge})."
     )
 
     is_arm = arch.lower() in ("aarch64", "arm64")
@@ -212,7 +220,7 @@ Name=DEV-OPS
 GenericName=Full-Spectrum RF, SDR, LoRa & Defensive Security Workbench
 Comment=Connect live to DEV-OPS 8-radio stream, OpenWrt router & RTX 5080 AI briefings
 Path={field_data}
-Exec=/usr/bin/env DEV_NODE_TELEMETRY_DIR="{field_data}" DEVNODE_BRIDGE_URL="{bridge_url}" "{bin_dst}" --appimage-extract-and-run
+Exec=/usr/bin/env DEV_NODE_TELEMETRY_DIR="{field_data}" DEVNODE_BRIDGE_URL="{bridge_url}" OLLAMA_URL="{dad_ollama}" DEV_DAD_OLLAMA_URL="{dad_ollama}" "{bin_dst}" --appimage-extract-and-run
 Icon=dev-node-field-ops
 Terminal=false
 Categories=Network;HamRadio;
@@ -250,6 +258,19 @@ StartupWMClass=org.devman.DevNodeFieldOps
             if not guard.exists():
                 guard.write_text("Private local-only ESP32 device backups. NEVER sync to Git, DEV-CLOUD, or Google Drive.\n", encoding="utf-8")
             log("Installed clean ESP32-Backup-Recovery-Portable (0 device backups synced; ~/ESP32-Backups 0700 guarded).")
+
+    # Ensure local-only mode-0700 ~/ESP32-Backups and ~/Phone-Backups DO-NOT-SYNC vaults exist on every host
+    for vault_name, desc in (
+        ("ESP32-Backups", "Private local-only ESP32 device backups. NEVER sync to Git, DEV-CLOUD, or Google Drive.\n"),
+        ("Phone-Backups", "Private local-only phone EFS/persist/modem/boot/userdata/chroot backups. NEVER sync to Git, DEV-CLOUD, or Google Drive.\n"),
+    ):
+        vdir = home / vault_name
+        vdir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(vdir, 0o700)
+        guard = vdir / "DO-NOT-SYNC.txt"
+        if not guard.exists():
+            guard.write_text(desc, encoding="utf-8")
+            os.chmod(guard, 0o600)
     return endpoints
 
 
@@ -272,9 +293,9 @@ def discover_dev_cloud_url(home: Path | None = None) -> str:
 
 
 def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
-    """Select the VRAM-aware Ollama tier for DEV-DAD, DEV-SON (RTX 3070 Ti), or DEV-NODE."""
+    """Select the VRAM-aware Ollama tier for DEV-DAD, DEV-NAS (Intel Iris Xe), DEV-SON (RTX 3070 Ti), or DEV-NODE."""
     max_vram_mib = max((int(g.get("vram_mib") or 0) for g in gpus), default=0)
-    if arch.lower() in ("aarch64", "arm64") or max_vram_mib == 0:
+    if arch.lower() in ("aarch64", "arm64"):
         return {
             "id": "dev-node-cpu",
             "fleet_role": "DEV-NODE",
@@ -283,6 +304,20 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
             "recommended_models": ["qwen2.5-coder:3b"],
             "context_window": 8192,
             "max_vram_mib": max_vram_mib,
+            "skip_cuda": True,
+            "prefer_remote_dad_ollama": True,
+        }
+    if max_vram_mib == 0:
+        return {
+            "id": "dev-nas-iris-xe",
+            "fleet_role": "DEV-NAS",
+            "label": "DEV-NAS Intel Iris Xe / Integrated GPU Tier (CUDA Skipped -> Remote DEV-DAD RTX 5080 :11434)",
+            "default_model": "qwen3.5:9b",
+            "recommended_models": ["gpt-oss:20b", "qwen3.5:9b", "gemma4:12b"],
+            "context_window": 32768,
+            "max_vram_mib": 0,
+            "skip_cuda": True,
+            "prefer_remote_dad_ollama": True,
         }
     if max_vram_mib >= 15000:
         return {
@@ -351,6 +386,24 @@ def detect_hardware() -> dict:
                             "rtx_local_llm_ready": vram_mib >= 7500,
                         }
                     )
+
+    if not gpus and shutil.which("lspci"):
+        p_pci = run_cmd(["lspci"], timeout=5)
+        if p_pci.returncode == 0:
+            for line in p_pci.stdout.splitlines():
+                if any(k in line for k in ("VGA compatible controller:", "Display controller:", "3D controller:")):
+                    desc = line.split(":", 2)[-1].strip() if ":" in line else line.strip()
+                    if desc:
+                        gpus.append(
+                            {
+                                "name": desc,
+                                "vram_mib": 0,
+                                "vram": "Shared System RAM (CUDA skipped)",
+                                "driver": "integrated",
+                                "integrated": True,
+                                "rtx_local_llm_ready": False,
+                            }
+                        )
 
     largest_ext4 = {"mount": str(Path.home()), "avail_gb": 0.0, "size_gb": 0.0, "device": ""}
     if shutil.which("lsblk"):
@@ -740,11 +793,14 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
 
     prof = hw.get("ollama_profile") or select_ollama_profile(hw.get("arch", platform.machine()), hw.get("gpus", []))
     fleet_ep = discover_tailscale_fleet_endpoints()
+    prefer_remote = bool(prof.get("prefer_remote_dad_ollama")) and bool(fleet_ep.get("dad_ollama_url"))
+    ollama_base = f"{fleet_ep['dad_ollama_url']}/v1" if prefer_remote else "http://127.0.0.1:11434/v1"
+    ollama_host_env = fleet_ep["dad_ollama_url"].removeprefix("http://") if prefer_remote else "127.0.0.1:11434"
     providers_path = lumo_dir / "providers.json"
     prov_data = json.loads(providers_path.read_text(encoding="utf-8")) if providers_path.is_file() else {}
     prov_map = prov_data.setdefault("providers", {})
     prov_map["ollama"] = {
-        "base_url": "http://127.0.0.1:11434/v1",
+        "base_url": ollama_base,
         "model": prof["default_model"],
         "context_window": int(prof["context_window"]),
     }
@@ -755,7 +811,10 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
             "context_window": 32768,
         }
     providers_path.write_text(json.dumps(prov_data, indent=2) + "\n", encoding="utf-8")
-    log(f"Configured ~/.lumo/mcp.json and ~/.lumo/providers.json (Ollama default: {prof['default_model']} for {prof['fleet_role']}).")
+    log(
+        f"Configured ~/.lumo/mcp.json and ~/.lumo/providers.json "
+        f"(Ollama endpoint: {ollama_base} · default: {prof['default_model']} for {prof['fleet_role']})."
+    )
 
     # Install wrapper and badged Lumo Code (DEV-MAN) KDE shortcuts
     _, browser_bin = preferred_browser(hw.get("arch", platform.machine()))
@@ -764,7 +823,7 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
 set -u
 export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.cargo/bin:$HOME/.local/opt/devman-ollama/bin:/usr/local/bin:/usr/bin:/bin:${{PATH:-}}"
 export BROWSER="{browser_bin}"
-export OLLAMA_HOST="${{OLLAMA_HOST:-127.0.0.1:11434}}"
+export OLLAMA_HOST="${{OLLAMA_HOST:-{ollama_host_env}}}"
 export OLLAMA_MODELS="${{OLLAMA_MODELS:-$HOME/.devman-local-ai/models}}"
 cd "{devman_dir}" || cd "$HOME"
 "$HOME/.local/bin/lumo" "$@"
@@ -990,6 +1049,12 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
     if pw3_tar.is_file():
         extract_tar(pw3_tar, projects_root / "pw3-dev", strip=0)
 
+    for dr_cand in (cb / "DEV-MAN" / "DEV-RESTORE-source.tar.gz", cb / "DEV-RESTORE" / "DEV-RESTORE-source.tar.gz"):
+        if dr_cand.is_file() and not (home / "DEV-RESTORE" / "pyproject.toml").is_file():
+            extract_tar(dr_cand, home / "DEV-RESTORE", strip=1)
+            log("Unpacked clean DEV-RESTORE source into ~/DEV-RESTORE (0 phone backups synced).")
+            break
+
     folder_copies = [
         (cb / "Raspberry Pi and OpenWrt", projects_root / "OpenWRT-ON-Pi"),
         (cb / "ESP32", projects_root / "esp32-dev"),
@@ -1057,6 +1122,12 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
         os.chmod(lp, 0o700)
 
     devman_dir = projects_root / "DEV-MAN"
+    prof = hw.get("ollama_profile") or select_ollama_profile(hw.get("arch", platform.machine()), hw.get("gpus", []))
+    if prof.get("fleet_role") != "DEV-DAD" and shutil.which("systemctl"):
+        for unit in ("devman-drive-backup.timer", "devman-drive-backup.service"):
+            if (home / ".config" / "systemd" / "user" / unit).exists():
+                run_cmd(["systemctl", "--user", "disable", "--now", unit], timeout=10)
+        log("Verified strict Pull-Only Replica safety (0 active devman-drive-backup.* upload timers).")
     configure_default_browser(log, hw.get("arch", platform.machine()))
     configure_nextcloud_sync_limit(log)
     configure_fleet_stream_and_field_ops(log, home, hw.get("arch", platform.machine()))
@@ -1068,12 +1139,12 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
     install_antigravity_cli_launcher(log, devman_dir, dev_lib, hw.get("arch", platform.machine()))
     install_lumo_code_and_launcher(log, devman_dir, dev_lib, hw)
 
-    # Build DEV-MAN if source exists and binary missing
-    if (devman_dir / "scripts" / "devman.sh").is_file() and not (devman_dir / "target" / "debug" / "devman-desktop").is_file():
-        log("Building DEV-MAN desktop application...")
+    # Build DEV-MAN production --release if source exists and binary missing
+    if (devman_dir / "scripts" / "devman.sh").is_file() and not (devman_dir / "target" / "release" / "devman-desktop").is_file():
+        log("Building Open DEV-MAN (--release) desktop application...")
         run_cmd(["pnpm", "--dir", str(devman_dir / "apps" / "desktop"), "install", "--frozen-lockfile"], timeout=300)
         run_cmd(["pnpm", "--dir", str(devman_dir / "apps" / "desktop"), "run", "build"], timeout=180)
-        run_cmd(["cargo", "build", "--locked", "-p", "devman-desktop"], cwd=devman_dir, timeout=600)
+        run_cmd(["cargo", "build", "--release", "--locked", "-p", "devman-desktop"], cwd=devman_dir, timeout=900)
 
     install_desktop_shortcuts(log, devman_dir)
     if shutil.which("update-desktop-database"):

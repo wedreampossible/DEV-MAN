@@ -1792,10 +1792,16 @@ fn collect_fleet_registry_local() -> Value {
         .and_then(|h| fs::symlink_metadata(h.join("ESP32-Backups")).ok())
         .is_some_and(|m| m.is_dir() && (m.permissions().mode() & 0o777) == 0o700);
 
+    let phone_backups_mode_0700 = home
+        .as_ref()
+        .and_then(|h| fs::symlink_metadata(h.join("Phone-Backups")).ok())
+        .is_some_and(|m| m.is_dir() && (m.permissions().mode() & 0o777) == 0o700);
+
     let detected = json!({
         "arch": env::consts::ARCH,
         "esp32_backup_recovery": has_home_exec("ESP32-Backup-Recovery-Portable/ESP32-Backup-Recovery-1.0.0-x86_64.AppImage")
-            || has_home_exec("esp32-dev/ESP32-Backup-Recovery/.venv/bin/esp32br"),
+            || has_home_exec("esp32-dev/ESP32-Backup-Recovery/.venv/bin/esp32br")
+            || has_home_exec(".local/bin/esp32br"),
         "esp32_portable_folder": has_home_dir("ESP32-Backup-Recovery-Portable"),
         "esp32_backups_guarded": esp32_backups_mode_0700 && has_home_file("ESP32-Backups/DO-NOT-SYNC.txt"),
         "ventoy": has_home_exec("Applications/Ventoy/VentoyGUI.x86_64"),
@@ -1806,7 +1812,10 @@ fn collect_fleet_registry_local() -> Value {
         "adb": has_home_exec(".local/bin/adb") || is_executable_file(Path::new("/usr/bin/adb")),
         "scrcpy": has_home_exec(".local/bin/scrcpy") || is_executable_file(Path::new("/usr/bin/scrcpy")),
         "payload_dumper_go": has_home_exec(".local/bin/payload-dumper-go") || is_executable_file(Path::new("/usr/local/bin/payload-dumper-go")),
-        "dev_restore": has_home_dir("DEV-RESTORE"),
+        "dev_restore": has_home_exec(".local/bin/devrestore-gui")
+            || has_home_exec("DEV-RESTORE/.venv/bin/devrestore-gui"),
+        "dev_restore_folder": has_home_dir("DEV-RESTORE"),
+        "phone_backups_guarded": phone_backups_mode_0700 && has_home_file("Phone-Backups/DO-NOT-SYNC.txt"),
         "dev_man_release": has_home_exec("DEV-MAN/target/release/devman-desktop"),
         "dev_library_folder": has_home_dir("Development Library"),
         "dev_nas_bridge": Path::new("/srv/dev-nas").is_dir()
@@ -1910,6 +1919,20 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             spawn_detached(&bin, &[], &[])?;
             Ok("Launched Android Studio.".into())
         }
+        "dev_restore" => {
+            let cli_gui = home.join(".local/bin/devrestore-gui");
+            let venv_gui = home.join("DEV-RESTORE/.venv/bin/devrestore-gui");
+            if is_executable_file(&cli_gui) {
+                spawn_detached(&cli_gui, &[], &[])?;
+                Ok("Launched DEV-RESTORE phone backup & recovery studio.".into())
+            } else if is_executable_file(&venv_gui) {
+                spawn_detached(&venv_gui, &[], &[])?;
+                Ok("Launched DEV-RESTORE phone backup & recovery studio.".into())
+            } else {
+                Err("DEV-RESTORE GUI is not installed in ~/DEV-RESTORE.".into())
+            }
+        }
+        "dev_restore_folder" => open_folder_with_gio(&home.join("DEV-RESTORE"), "DEV-RESTORE"),
         "dev_library_folder" => open_folder_with_gio(&home.join("Development Library"), "Development Library"),
         "dev_nas_storage_folder" => {
             let vault = Path::new("/srv/dev-nas");
@@ -2272,6 +2295,11 @@ mod tests {
         assert!(err.contains("disallowed"));
         let err2 = launch_allowlisted_fleet_app("", 18443).unwrap_err();
         assert!(err2.contains("disallowed"));
+        // Never-sync private backup vaults must never be exposed via launcher keys
+        let err3 = launch_allowlisted_fleet_app("phone_backups", 18443).unwrap_err();
+        assert!(err3.contains("disallowed"));
+        let err4 = launch_allowlisted_fleet_app("esp32_backups", 18443).unwrap_err();
+        assert!(err4.contains("disallowed"));
     }
 
     #[test]

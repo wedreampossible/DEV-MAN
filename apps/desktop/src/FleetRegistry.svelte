@@ -93,9 +93,16 @@
     }
   }
 
+  const DEFAULT_PROMPT_VARS: Record<string, string> = {
+    OWNER_NAME: 'Owner',
+    DEV_NAS_DEVICE: 'DEV-NAS (Intel NUC11PAHi5)',
+    DEV_NAS_HOME: '~',
+    DEV_NAS_MEDIA: '/run/media/$USER',
+  };
+
   function hydratePrompt(body: string): string {
     let out = body;
-    const vars = overrides.prompt_vars || {};
+    const vars = { ...DEFAULT_PROMPT_VARS, ...(overrides.prompt_vars || {}) };
     for (const [k, v] of Object.entries(vars)) {
       if (v) out = out.replaceAll(`<${k}>`, v);
     }
@@ -180,7 +187,7 @@
 <article class="safety-strip">
   <strong>Active Safety Guardrails:</strong>
   <span>One mutating agent per repo</span> ·
-  <span>Device backups (<code>~/ESP32-Backups 0700</code>, <code>MCU-Flash</code>, phone dumps) &amp; secrets NEVER sync</span> ·
+  <span>Device backups (<code>~/Phone-Backups 0700</code>, <code>~/ESP32-Backups 0700</code>, <code>MCU-Flash</code>) &amp; secrets NEVER sync</span> ·
   <span>Play Integrity spoofing permanently excluded</span> ·
   <span><code>DEV-CLOUD</code> &amp; collaborator sharing ON HOLD</span>
 </article>
@@ -302,7 +309,7 @@
               <span class="cat-tag">Template {tpl.number} · {tpl.pasteTarget}</span>
               <h3>{tpl.title}</h3>
               <p class="subline muted">
-                <strong>Device:</strong> {tpl.device} · <strong>Folder:</strong> <code>{tpl.folder}</code>
+                <strong>Device:</strong> {hydratePrompt(tpl.device)} · <strong>Folder:</strong> <code>{hydratePrompt(tpl.folder)}</code>
               </p>
             </div>
             <div class="prompt-btns">
