@@ -19,10 +19,13 @@ import subprocess
 from pathlib import Path
 
 HOME = Path.home()
-TOOLS_SRC = HOME / "DEV-NODE" / "Tools"
+TOOLS_SRC = Path(__file__).resolve().parents[2] / "backend"
+if not (TOOLS_SRC / "field_ops_gui.py").is_file():
+    TOOLS_SRC = HOME / "DEV-NODE" / "Tools"
 RUNTIME_DIR = HOME / "DEV-NODE" / "Toolchains" / "appimage"
 BUILD_WORK = HOME / "DEV-NODE" / "Packaging" / "appimage" / "work"
-RELEASE_DIR = HOME / "DEV-NODE" / "Field-Ops-USB-Release"
+RELEASE_DIR = Path(os.environ.get("DEV_OPS_RELEASE_DIR", str(HOME / "DEV-NODE" / "DEV-OPS-Release")))
+COMPAT_DIR = Path(os.environ.get("DEV_OPS_COMPAT_DIR", str(HOME / "DEV-NODE" / "Field-Ops-USB-Release")))
 SSH_CONF = HOME / ".ssh" / "devnode_dad.conf"
 
 SVG_ICON = """<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
@@ -360,28 +363,45 @@ def build_local_aarch64() -> dict[str, object]:
     }
 
 
+def _pick_dad_alias() -> str:
+    env_alias = os.environ.get("DEV_DAD_SSH_ALIAS", "").strip()
+    if env_alias:
+        return env_alias
+    for alias in ("dev-dad-lan", "dev-dad-ts"):
+        rc = subprocess.run(
+            ["ssh", "-F", str(SSH_CONF), "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", alias, "true"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if rc.returncode == 0:
+            return alias
+    return "dev-dad-ts"
+
+
 def build_remote_x86_64_on_dad() -> dict[str, object]:
     """Sync AppDir-x86_64 to isolated scratch folder on DEV-DAD (paired x86_64 host),
     package natively with official appimagetool-x86_64, verify execution on DEV-DAD, and pull back."""
     appdir = BUILD_WORK / "AppDir-x86_64"
     populate_appdir(appdir, "x86_64")
 
-    remote_work = os.environ.get("DEV_OPS_REMOTE_BUILD_DIR", "$HOME/DEV-NODE-Remote-Builds/DEV-OPS-AppImage")
+    dad_alias = _pick_dad_alias()
+    remote_work = os.environ.get("DEV_OPS_REMOTE_BUILD_DIR", "DEV-NODE-Remote-Builds/DEV-OPS-AppImage").lstrip("~/")
     legacy_work = "$HOME/DEV-NODE-Remote-Builds/Field-Ops-AppImage"
     ssh_cmd = f"ssh -F {SSH_CONF} -o BatchMode=yes"
 
     subprocess.run(
-        ["ssh", "-F", str(SSH_CONF), "-o", "BatchMode=yes", "dev-dad-lan", f"mkdir -p {remote_work}/AppDir-x86_64"],
+        ["ssh", "-F", str(SSH_CONF), "-o", "BatchMode=yes", dad_alias, f"mkdir -p ~/{remote_work}/AppDir-x86_64"],
         check=True,
     )
     subprocess.run(
-        ["rsync", "-az", "--delete", "-e", ssh_cmd, f"{appdir}/", f"dev-dad-lan:{remote_work}/AppDir-x86_64/"],
+        ["rsync", "-az", "--delete", "-e", ssh_cmd, f"{appdir}/", f"{dad_alias}:{remote_work}/AppDir-x86_64/"],
         check=True,
     )
 
     remote_script = f"""
 set -euo pipefail
-cd "{remote_work}"
+cd "$HOME/{remote_work}"
 if [ ! -x ./appimagetool-x86_64.AppImage ] && [ -x "{legacy_work}/appimagetool-x86_64.AppImage" ]; then
   cp -f "{legacy_work}/appimagetool-x86_64.AppImage" ./appimagetool-x86_64.AppImage
   chmod +x ./appimagetool-x86_64.AppImage
@@ -408,7 +428,7 @@ fi
 sha256sum DEV-OPS-x86_64.AppImage
 """
     proc = subprocess.run(
-        ["ssh", "-F", str(SSH_CONF), "-o", "BatchMode=yes", "dev-dad-lan", remote_script],
+        ["ssh", "-F", str(SSH_CONF), "-o", "BatchMode=yes", dad_alias, remote_script],
         check=True,
         text=True,
         capture_output=True,
@@ -417,13 +437,13 @@ sha256sum DEV-OPS-x86_64.AppImage
 
     out_path = RELEASE_DIR / "DEV-OPS-x86_64.AppImage"
     subprocess.run(
-        ["rsync", "-az", "-e", ssh_cmd, f"dev-dad-lan:{remote_work}/DEV-OPS-x86_64.AppImage", str(out_path)],
+        ["rsync", "-az", "-e", ssh_cmd, f"{dad_alias}:{remote_work}/DEV-OPS-x86_64.AppImage", str(out_path)],
         check=True,
     )
     out_path.chmod(0o755)
     return {
         "arch": "x86_64",
-        "built_on": "DEV-DAD (paired x86_64 host · x86_64 Ubuntu/Kubuntu 26.04.1 LTS)",
+        "built_on": f"DEV-DAD ({dad_alias} · x86_64 Ubuntu/Kubuntu 26.04.1 LTS)",
         "path": str(out_path),
         "bytes": out_path.stat().st_size,
         "sha256": sha256_file(out_path),
@@ -432,13 +452,21 @@ sha256sum DEV-OPS-x86_64.AppImage
 
 def main() -> int:
     RELEASE_DIR.mkdir(parents=True, exist_ok=True)
+    COMPAT_DIR.mkdir(parents=True, exist_ok=True)
     BUILD_WORK.mkdir(parents=True, exist_ok=True)
-    # Remove any old differently-named AppImages in release dir so folder stays crisp
     for old in RELEASE_DIR.glob("*.AppImage"):
         old.unlink()
 
     res_x64 = build_remote_x86_64_on_dad()
     res_arm = build_local_aarch64()
+    for new_name, compat_name in (
+        ("DEV-OPS-x86_64.AppImage", "DEV-NODE-Field-Ops-x86_64.AppImage"),
+        ("DEV-OPS-aarch64.AppImage", "DEV-NODE-Field-Ops-aarch64.AppImage"),
+    ):
+        link = COMPAT_DIR / compat_name
+        if link.exists() or link.is_symlink():
+            link.unlink()
+        link.symlink_to(RELEASE_DIR / new_name)
     print(json.dumps([res_x64, res_arm], indent=2))
     return 0
 
