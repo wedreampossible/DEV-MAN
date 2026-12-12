@@ -234,6 +234,22 @@ def _handle_rpc(action: str, params: dict[str, Any]) -> dict[str, Any]:
         return field_ops.get_openwrt_router_health(force=bool(params.get("force", True)))
     if action == "eeprom_status":
         return field_ops.get_eeprom_status(force=bool(params.get("force", True)))
+    if action == "build_offgrid_kit":
+        kit_bin = HOME / ".local" / "bin" / "dev-ops-offgrid-kit"
+        if not kit_bin.is_file():
+            kit_bin = TOOLS_DIR.parent / "scripts" / "build-offgrid-kit.sh"
+        if not kit_bin.is_file():
+            return {"ok": False, "error": "Off-Grid Master Kit builder script not installed."}
+        proc = subprocess.run(
+            ["/bin/bash", str(kit_bin)],
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=False,
+        )
+        tail = (proc.stdout + "\n" + proc.stderr).strip().splitlines()
+        summary = tail[-1] if tail else ("Off-Grid Master Kit refreshed." if proc.returncode == 0 else "Kit build failed.")
+        return {"ok": proc.returncode == 0, "summary": summary, "output": "\n".join(tail[-20:])}
     if action == "ask_ai":
         q = str(params.get("question", "")).strip()
         if not q:
@@ -1544,6 +1560,13 @@ class OpsBackend:
                 return res
             return self.remote_py("import field_ops; print(json.dumps(field_ops.run_watchdog_tick(sync_to_dad=True)))", timeout=35.0)
         return field_ops.run_watchdog_tick(sync_to_dad=True)
+
+    def build_offgrid_kit(self) -> dict[str, Any]:
+        if not self.native_devnode and self._bridge_reachable:
+            res = self._http_rpc("build_offgrid_kit", {}, timeout=190.0)
+            if res is not None:
+                return res
+        return _handle_rpc("build_offgrid_kit", {})
 
 
 def main() -> int:

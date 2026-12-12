@@ -1,0 +1,11 @@
+[Unit]
+Description=DEV-OPS Automatic Post-Reboot Pi 5 2712 EEPROM & Fleet Self-Verifier
+After=network-online.target dev-node-sensor-bridge.service dev-node-meshtastic-mux.service dev-node-dad-llm.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/devnode-postboot-verify
+TimeoutStartSec=90
+
+[Install]
+WantedBy=default.target

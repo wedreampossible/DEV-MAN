@@ -1,0 +1,13 @@
+[Unit]
+Description=DEV-OPS 915 MHz LoRa Meshtastic Persistent Serial Multiplexer Daemon
+After=basic.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/DEV-MAN/tools/dev-ops/backend/lora_setup.py mux-daemon
+Restart=always
+RestartSec=4
+Nice=5
+
+[Install]
+WantedBy=default.target

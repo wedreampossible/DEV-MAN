@@ -51,6 +51,7 @@ enum Action {
     CarBootSet,
     CarWardrive,
     TestVoice,
+    BuildOffgridKit,
 }
 
 #[derive(Deserialize)]
@@ -1709,6 +1710,14 @@ pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSna
         Action::TestVoice => {
             let res = bridge_rpc(port, "test_voice", json!({}), 12)?;
             let msg = res.get("summary").and_then(Value::as_str).unwrap_or("Voice co-pilot test completed.");
+            Ok(collect_snapshot(msg.to_string(), Some(res)))
+        }
+        Action::BuildOffgridKit => {
+            let res = bridge_rpc(port, "build_offgrid_kit", json!({}), 180)?;
+            let msg = res
+                .get("summary")
+                .and_then(Value::as_str)
+                .unwrap_or("Built & verified DEV-MAN + DEV-OPS Off-Grid Master Kit.");
             Ok(collect_snapshot(msg.to_string(), Some(res)))
         }
     }

@@ -177,5 +177,9 @@ ln -sfn "$REPO_ROOT/tools/dev-ops/backend/field_ops.py" "$HOME/.local/bin/dev-op
 ln -sfn "$REPO_ROOT/tools/dev-ops/backend/field_ops_gui.py" "$HOME/.local/bin/dev-ops-gui"
 ln -sfn "$REPO_ROOT/tools/dev-ops/backend/field_ops.py" "$HOME/.local/bin/devnode-field"
 ln -sfn "$REPO_ROOT/tools/dev-ops/backend/field_ops_gui.py" "$HOME/.local/bin/devnode-field-gui"
+if [ -f "$REPO_ROOT/tools/dev-ops/scripts/build-offgrid-kit.sh" ]; then
+  chmod 0755 "$REPO_ROOT/tools/dev-ops/scripts/build-offgrid-kit.sh"
+  ln -sfn "$REPO_ROOT/tools/dev-ops/scripts/build-offgrid-kit.sh" "$HOME/.local/bin/dev-ops-offgrid-kit"
+fi
 
 echo "=== [DEV-OPS] Toolchain parity setup complete! ==="

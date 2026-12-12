@@ -1434,6 +1434,11 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         b_sync.connect("clicked", self._on_sync_now_clicked)
         ctrl.pack_start(b_sync, False, False, 0)
 
+        b_kit = Gtk.Button(label="Build / Refresh Off-Grid Master Kit")
+        b_kit.get_style_context().add_class("btn-chip")
+        b_kit.connect("clicked", self._on_build_offgrid_kit_clicked)
+        ctrl.pack_start(b_kit, False, False, 0)
+
         b_open = Gtk.Button(label="Open Saved Maps & Briefings")
         b_open.connect("clicked", self._on_open_maps_folder)
         ctrl.pack_end(b_open, False, False, 0)
@@ -2436,6 +2441,24 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         except Exception:
             subprocess.Popen(["xdg-open", str(TELEMETRY_DIR)])
         self.finish_busy(f"Opened {TELEMETRY_DIR}")
+
+    def _on_build_offgrid_kit_clicked(self, *_args: object) -> None:
+        self.start_busy("Building & dual-SHA-256 verifying DEV-MAN + DEV-OPS Off-Grid Master Kit...", None)
+
+        def worker() -> None:
+            res = self.backend.build_offgrid_kit()
+
+            def done() -> bool:
+                self.set_tech_log(json.dumps(res, indent=2))
+                if res.get("ok"):
+                    self.finish_busy(f"Off-Grid Master Kit ready: {res.get('summary', 'Verified 100% OK')}")
+                else:
+                    self.finish_busy(f"Off-Grid Kit notice: {res.get('error') or res.get('summary')}")
+                return False
+
+            GLib.idle_add(done)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _on_open_web_ui_clicked(self, *_args: object) -> None:
         url = "http://127.0.0.1:18443/ui"

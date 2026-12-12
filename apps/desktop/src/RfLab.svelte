@@ -622,6 +622,9 @@
       <button class="secondary" type="button" disabled={busy || !snap.bridge_online} onclick={() => callDevOps({ action: 'test_voice' }, 'Testing Voice Co-Pilot speech announcement…')}>
         Test Voice Co-Pilot
       </button>
+      <button class="secondary" type="button" disabled={busy || !snap.bridge_online} onclick={() => callDevOps({ action: 'build_offgrid_kit' }, 'Building & SHA-256 verifying DEV-MAN + DEV-OPS Off-Grid Master Kit…')}>
+        Build / Refresh Off-Grid Master Kit
+      </button>
       <button class="secondary" type="button" disabled={busy} onclick={() => callDevOps({ action: 'open_release_folder' }, 'Opening DEV-OPS release & maps folder…')}>
         Open DEV-OPS Release Folder
       </button>

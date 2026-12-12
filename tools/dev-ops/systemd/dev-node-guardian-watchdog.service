@@ -1,0 +1,9 @@
+[Unit]
+Description=DEV-OPS 24/7 Home Guardian & 915 MHz LoRa Peer Watchdog Tick (Zero SDR Interruption)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/dev-ops watchdog-tick
+TimeoutStartSec=45
+Nice=10
