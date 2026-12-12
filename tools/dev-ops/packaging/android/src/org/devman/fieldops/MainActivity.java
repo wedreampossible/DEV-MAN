@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -25,7 +26,9 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -139,6 +142,35 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        persistEndpointSettings();
+        super.onPause();
+    }
+
+    private String savedEndpoint(String key, String fallback) {
+        SharedPreferences prefs = getSharedPreferences(EndpointSettings.PREFS_NAME, MODE_PRIVATE);
+        return EndpointSettings.clean(prefs.getString(key, fallback), fallback);
+    }
+
+    private void persistEndpointSettings() {
+        if (entryBridgeUrl == null || entryOllamaUrl == null) return;
+        getSharedPreferences(EndpointSettings.PREFS_NAME, MODE_PRIVATE).edit()
+                .putString(EndpointSettings.KEY_BRIDGE_URL,
+                        EndpointSettings.clean(entryBridgeUrl.getText().toString(), EndpointSettings.DEFAULT_BRIDGE_URL))
+                .putString(EndpointSettings.KEY_OLLAMA_URL,
+                        EndpointSettings.clean(entryOllamaUrl.getText().toString(), EndpointSettings.DEFAULT_OLLAMA_URL))
+                .apply();
+    }
+
+    private void watchEndpointField(EditText field) {
+        field.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { }
+            @Override public void afterTextChanged(Editable s) { persistEndpointSettings(); }
+        });
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         try {
@@ -185,8 +217,13 @@ public class MainActivity extends Activity {
         if (manualToast) {
             setActivity("Scanning OnePlus USB-C OTG bus, USB-reverse & Tailscale DEV-NODE bridge...");
         }
-        final String bridgeUrl = entryBridgeUrl != null ? entryBridgeUrl.getText().toString().trim() : "http://127.0.0.1:18443";
-        final String ollamaUrl = entryOllamaUrl != null ? entryOllamaUrl.getText().toString().trim() : "http://127.0.0.1:11434";
+        persistEndpointSettings();
+        final String bridgeUrl = entryBridgeUrl != null
+                ? EndpointSettings.clean(entryBridgeUrl.getText().toString(), EndpointSettings.DEFAULT_BRIDGE_URL)
+                : EndpointSettings.DEFAULT_BRIDGE_URL;
+        final String ollamaUrl = entryOllamaUrl != null
+                ? EndpointSettings.clean(entryOllamaUrl.getText().toString(), EndpointSettings.DEFAULT_OLLAMA_URL)
+                : EndpointSettings.DEFAULT_OLLAMA_URL;
         bg.execute(() -> {
             HardwareRegistry.Snapshot snap = HardwareRegistry.scan(MainActivity.this, true);
             HardwareRegistry.mergeRemoteBridge(snap, bridgeUrl);
@@ -267,7 +304,7 @@ public class MainActivity extends Activity {
 
         if (manual || snap.remoteBridgeActive || (activeOllamaInfo != null && !activeOllamaInfo.isEmpty())) {
             StringBuilder summary = new StringBuilder();
-            summary.append("DEV-OPS v2.3.1 Live Link Status\n");
+            summary.append("DEV-OPS v2.3.2 Live Link Status\n");
             if (snap.remoteBridgeActive) {
                 summary.append("• DEV-NODE Bridge: ONLINE (" + snap.remoteBridgeUrl + ") — " + snap.remoteOnlineCount + "/8 radios live\n");
                 if (snap.remoteRouterSummary != null && !snap.remoteRouterSummary.isEmpty()) {
@@ -297,10 +334,10 @@ public class MainActivity extends Activity {
     }
 
     private String getBridgeBaseUrl() {
-        String u = entryBridgeUrl != null ? entryBridgeUrl.getText().toString().trim() : "http://127.0.0.1:18443";
-        if (u.isEmpty()) u = "http://127.0.0.1:18443";
-        if (u.endsWith("/")) u = u.substring(0, u.length() - 1);
-        return u;
+        persistEndpointSettings();
+        return entryBridgeUrl != null
+                ? EndpointSettings.clean(entryBridgeUrl.getText().toString(), EndpointSettings.DEFAULT_BRIDGE_URL)
+                : EndpointSettings.DEFAULT_BRIDGE_URL;
     }
 
     private JSONObject callRemoteBridgeRpc(String action, JSONObject params, int readTimeoutMs) throws Exception {
@@ -814,7 +851,8 @@ public class MainActivity extends Activity {
         LinearLayout bridgeRow = new LinearLayout(this);
         bridgeRow.setGravity(Gravity.CENTER_VERTICAL);
         bridgeRow.addView(makeText("DEV-NODE: ", 10.2f, Color.rgb(125, 243, 218), true));
-        entryBridgeUrl = makeEdit("http://127.0.0.1:18443", "DEV-NODE USB-reverse / Tailscale :18443 URL");
+        entryBridgeUrl = makeEdit(savedEndpoint(EndpointSettings.KEY_BRIDGE_URL, EndpointSettings.DEFAULT_BRIDGE_URL), "DEV-NODE USB-reverse / Tailscale :18443 URL");
+        watchEndpointField(entryBridgeUrl);
         entryBridgeUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         bridgeRow.addView(entryBridgeUrl, weight1());
         Button bBridgeOpen = makeButton("Live :18443/ui", true);
@@ -825,7 +863,8 @@ public class MainActivity extends Activity {
         LinearLayout urlRow = new LinearLayout(this);
         urlRow.setGravity(Gravity.CENTER_VERTICAL);
         urlRow.addView(makeText("RTX 5080: ", 10.2f, Color.rgb(145, 168, 196), true));
-        entryOllamaUrl = makeEdit("http://127.0.0.1:11434", "DEV-DAD Tailscale/LAN Ollama URL");
+        entryOllamaUrl = makeEdit(savedEndpoint(EndpointSettings.KEY_OLLAMA_URL, EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-DAD Tailscale/LAN Ollama URL");
+        watchEndpointField(entryOllamaUrl);
         entryOllamaUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         urlRow.addView(entryOllamaUrl, weight1());
 
@@ -838,7 +877,7 @@ public class MainActivity extends Activity {
 
         consoleScroll = new ScrollView(this);
         consoleScroll.setBackground(roundedBox(Color.rgb(10, 15, 22), Color.rgb(37, 53, 73), 7));
-        consoleView = makeText("DEV-OPS v2.3.1 ready.\nConnect via USB adb-reverse (127.0.0.1:18443 / :11434), plug in USB-C OTG gear, OR connect over Tailscale to stream all 8 DEV-NODE radios & RTX 5080 AI live!", 11f, Color.rgb(225, 236, 248), false);
+        consoleView = makeText("DEV-OPS v2.3.2 ready.\nConnect via USB adb-reverse (127.0.0.1:18443 / :11434), plug in USB-C OTG gear, OR connect over Tailscale to stream all 8 DEV-NODE radios & RTX 5080 AI live!", 11f, Color.rgb(225, 236, 248), false);
         consoleView.setTypeface(Typeface.MONOSPACE);
         consoleView.setPadding(dp(8), dp(6), dp(8), dp(6));
         consoleScroll.addView(consoleView);
@@ -1367,8 +1406,8 @@ public class MainActivity extends Activity {
         if (prompt.isEmpty()) {
             prompt = "Write a concise RF & security hardening briefing for my latest mobile field capture.";
         }
-        String baseUrl = entryOllamaUrl.getText().toString().trim();
-        if (baseUrl.endsWith("/")) baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+        persistEndpointSettings();
+        String baseUrl = EndpointSettings.clean(entryOllamaUrl.getText().toString(), EndpointSettings.DEFAULT_OLLAMA_URL);
         String model = spinnerAiModel.getSelectedItem() != null ? spinnerAiModel.getSelectedItem().toString() : "qwen3.5:9b";
 
         final String fUrl = baseUrl + "/api/chat";

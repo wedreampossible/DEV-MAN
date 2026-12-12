@@ -4,6 +4,7 @@
   import AICollaboration from './AICollaboration.svelte';
   import DevelopmentTools from './DevelopmentTools.svelte';
   import DriveBackup from './DriveBackup.svelte';
+  import FleetRegistry from './FleetRegistry.svelte';
   import ProjectBuilder from './ProjectBuilder.svelte';
   import ProjectReadiness from './ProjectReadiness.svelte';
   import Projects from './Projects.svelte';
@@ -118,6 +119,8 @@
         <DevelopmentTools/>
       {:else if active === 'DEV-OPS'}
         <RfLab/>
+      {:else if active === 'Fleet & Tools'}
+        <FleetRegistry/>
       {:else if active === 'AI Collaboration'}
         <AICollaboration/>
       {:else if active === 'Workspace guide'}

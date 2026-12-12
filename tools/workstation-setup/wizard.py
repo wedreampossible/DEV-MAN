@@ -227,6 +227,29 @@ StartupWMClass=org.devman.DevNodeFieldOps
         log(f"Installed verified {appimage_name} and trusted DEV-OPS desktop launcher.")
     else:
         log(f"{appimage_name} not yet synced in ~/Nextcloud/DEV-MAN Workstation/; launcher will activate after Nextcloud sync.")
+
+    # Install clean ESP32-Backup-Recovery-Portable AppImage on x86_64 if synced via DEV-CLOUD (never copies device backups)
+    if not is_arm:
+        esp_src = home / "Nextcloud" / "DEV-MAN Workstation" / "ESP32-Backup-Recovery-Portable"
+        esp_img = esp_src / "ESP32-Backup-Recovery-1.0.0-x86_64.AppImage"
+        if esp_img.is_file():
+            esp_dst = home / "ESP32-Backup-Recovery-Portable"
+            esp_dst.mkdir(parents=True, exist_ok=True)
+            for fname in ("ESP32-Backup-Recovery-1.0.0-x86_64.AppImage", "SHA256SUMS", "README-FIRST.txt", "START-HERE.txt", "install-desktop-icon.sh", "setup-usb-access.sh"):
+                s = esp_src / fname
+                if s.is_file():
+                    d = esp_dst / fname
+                    shutil.copy2(s, d)
+                    if fname.endswith((".AppImage", ".sh")):
+                        os.chmod(d, 0o755)
+            # Ensure strictly local-only 0700 ~/ESP32-Backups guard directory exists (never synced)
+            bdir = home / "ESP32-Backups"
+            bdir.mkdir(mode=0o700, parents=True, exist_ok=True)
+            os.chmod(bdir, 0o700)
+            guard = bdir / "DO-NOT-SYNC.txt"
+            if not guard.exists():
+                guard.write_text("Private local-only ESP32 device backups. NEVER sync to Git, DEV-CLOUD, or Google Drive.\n", encoding="utf-8")
+            log("Installed clean ESP32-Backup-Recovery-Portable (0 device backups synced; ~/ESP32-Backups 0700 guarded).")
     return endpoints
 
 

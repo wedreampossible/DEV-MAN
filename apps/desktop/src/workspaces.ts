@@ -8,6 +8,7 @@ export const destinations = [
   { name: 'System Intelligence', label: 'This computer', icon: 'monitor', group: 'Tools', search: 'RAM CPU GPU hardware storage discover' },
   { name: 'Development Tools', label: 'Development Tools', icon: 'tools', group: 'Tools', search: 'installed software IDE SDK developer check' },
   { name: 'DEV-OPS', label: 'DEV-OPS', icon: 'radio', group: 'Tools', search: 'DEV-OPS DEV-NODE RF lab SDR LoRa Meshtastic GQRX waterfall OpenWrt router briefings wireless guardian' },
+  { name: 'Fleet & Tools', label: 'Fleet & Tools', icon: 'layers', group: 'Tools', search: 'Fleet registry DEV-DAD DEV-NODE DEV-SON OnePlus NetHunter Ventoy Etcher WoeUSB ESP32 Backup Recovery DEV-RESTORE CLI prompts templates Muse Antigravity' },
   { name: 'Evidence & Backups', label: 'DEV-MAN SYNC', icon: 'folder', group: 'Tools', search: 'DEV-MAN SYNC QR share Nextcloud off-grid USB Google Drive backup sync restore verify copies schedule' },
   { name: 'Workspace guide', label: 'Workspace guide', icon: 'book', group: 'Learn', search: 'beginner learn tutorial help sign in safety upcoming features' },
   { name: 'Firmware & Source', label: 'Firmware & Source', icon: 'layers', group: 'Preview', search: 'upstream releases' },

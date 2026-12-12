@@ -52,6 +52,8 @@ enum Action {
     CarWardrive,
     TestVoice,
     BuildOffgridKit,
+    FleetRegistry,
+    LaunchFleetApp,
 }
 
 #[derive(Deserialize)]
@@ -1720,6 +1722,167 @@ pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSna
                 .unwrap_or("Built & verified DEV-MAN + DEV-OPS Off-Grid Master Kit.");
             Ok(collect_snapshot(msg.to_string(), Some(res)))
         }
+        Action::FleetRegistry => {
+            let payload = collect_fleet_registry_local();
+            Ok(collect_snapshot("Loaded Fleet & Tools Registry.".into(), Some(payload)))
+        }
+        Action::LaunchFleetApp => {
+            let key = request.app_key.as_deref().unwrap_or("").trim();
+            let msg = launch_allowlisted_fleet_app(key, port)?;
+            let payload = collect_fleet_registry_local();
+            Ok(collect_snapshot(msg, Some(payload)))
+        }
+    }
+}
+
+fn read_fleet_local_overrides(path: &Path) -> Value {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return json!({});
+    };
+    if !meta.file_type().is_file() || meta.len() > 64 * 1024 {
+        return json!({});
+    }
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|txt| serde_json::from_str::<Value>(&txt).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or_else(|| json!({}))
+}
+
+fn collect_fleet_registry_local() -> Value {
+    let home = home_dir();
+    let has_home_exec = |rel: &str| home.as_ref().is_some_and(|h| is_executable_file(&h.join(rel)));
+    let has_home_dir = |rel: &str| home.as_ref().is_some_and(|h| h.join(rel).is_dir());
+    let has_home_file = |rel: &str| home.as_ref().is_some_and(|h| h.join(rel).is_file());
+
+    let overrides = home
+        .as_ref()
+        .map(|h| read_fleet_local_overrides(&h.join(".config/devman/fleet-local-overrides.json")))
+        .unwrap_or_else(|| json!({}));
+
+    let esp32_backups_mode_0700 = home
+        .as_ref()
+        .and_then(|h| fs::symlink_metadata(h.join("ESP32-Backups")).ok())
+        .is_some_and(|m| m.is_dir() && (m.permissions().mode() & 0o777) == 0o700);
+
+    let detected = json!({
+        "arch": env::consts::ARCH,
+        "esp32_backup_recovery": has_home_exec("ESP32-Backup-Recovery-Portable/ESP32-Backup-Recovery-1.0.0-x86_64.AppImage")
+            || has_home_exec("esp32-dev/ESP32-Backup-Recovery/.venv/bin/esp32br"),
+        "esp32_portable_folder": has_home_dir("ESP32-Backup-Recovery-Portable"),
+        "esp32_backups_guarded": esp32_backups_mode_0700 && has_home_file("ESP32-Backups/DO-NOT-SYNC.txt"),
+        "ventoy": has_home_exec("Applications/Ventoy/VentoyGUI.x86_64"),
+        "etcher": is_executable_file(Path::new("/usr/bin/balena-etcher")),
+        "woeusb": is_executable_file(Path::new("/usr/local/bin/woeusbgui")) || is_executable_file(Path::new("/usr/bin/woeusbgui")),
+        "dev_ops": resolve_field_ops_launcher().is_some(),
+        "android_studio": has_home_exec("Applications/android-studio/bin/studio"),
+        "adb": has_home_exec(".local/bin/adb") || is_executable_file(Path::new("/usr/bin/adb")),
+        "scrcpy": has_home_exec(".local/bin/scrcpy") || is_executable_file(Path::new("/usr/bin/scrcpy")),
+        "payload_dumper_go": has_home_exec(".local/bin/payload-dumper-go") || is_executable_file(Path::new("/usr/local/bin/payload-dumper-go")),
+        "dev_restore": has_home_dir("DEV-RESTORE"),
+        "dev_man_release": has_home_exec("DEV-MAN/target/release/devman-desktop"),
+        "dev_library_folder": has_home_dir("Development Library"),
+    });
+
+    json!({
+        "ok": true,
+        "detected": detected,
+        "overrides": overrides,
+    })
+}
+
+fn open_folder_with_gio(dir: &Path, label: &str) -> Result<String, String> {
+    if !dir.is_dir() {
+        return Err(format!("{label} folder was not found on this computer."));
+    }
+    let status = Command::new("/usr/bin/gio")
+        .args(["open", &dir.to_string_lossy()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|_| format!("Could not open {label} folder."))?;
+    if !status.success() {
+        return Err(format!("File manager could not open {label} folder."));
+    }
+    Ok(format!("Opened {label} folder."))
+}
+
+fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, String> {
+    let home = home_dir().ok_or("Could not resolve home directory.")?;
+    match key {
+        "esp32_backup_recovery" => {
+            let appimage = home.join("ESP32-Backup-Recovery-Portable/ESP32-Backup-Recovery-1.0.0-x86_64.AppImage");
+            let venv_gui = home.join("esp32-dev/ESP32-Backup-Recovery/.venv/bin/esp32br");
+            if is_executable_file(&appimage) {
+                spawn_detached(&appimage, &["--appimage-extract-and-run".into()], &[])?;
+                Ok("Launched ESP32 Backup & Recovery (Portable AppImage).".into())
+            } else if is_executable_file(&venv_gui) {
+                spawn_detached(&venv_gui, &["gui".into()], &[])?;
+                Ok("Launched ESP32 Backup & Recovery GUI.".into())
+            } else {
+                Err("ESP32 Backup & Recovery is not installed on this computer.".into())
+            }
+        }
+        "esp32_portable_folder" => open_folder_with_gio(&home.join("ESP32-Backup-Recovery-Portable"), "ESP32 Backup & Recovery Portable"),
+        "ventoy" => {
+            let bin = home.join("Applications/Ventoy/VentoyGUI.x86_64");
+            if !is_executable_file(&bin) {
+                return Err("Ventoy GUI is not installed in ~/Applications/Ventoy.".into());
+            }
+            spawn_detached(&bin, &[], &[])?;
+            Ok("Launched Ventoy - ISO to USB.".into())
+        }
+        "etcher" => {
+            let bin = Path::new("/usr/bin/balena-etcher");
+            if !is_executable_file(bin) {
+                return Err("balenaEtcher is not installed on this computer.".into());
+            }
+            spawn_detached(bin, &[], &[])?;
+            Ok("Launched Etcher - Burn ISO to USB.".into())
+        }
+        "woeusb" => {
+            let bin = [Path::new("/usr/local/bin/woeusbgui"), Path::new("/usr/bin/woeusbgui")]
+                .into_iter()
+                .find(|p| is_executable_file(p))
+                .ok_or("WoeUSB-ng GUI is not installed on this computer.")?;
+            spawn_detached(bin, &[], &[])?;
+            Ok("Launched WoeUSB - Windows USB Maker.".into())
+        }
+        "dev_ops" => {
+            let (bin, args) = resolve_field_ops_launcher()
+                .ok_or("DEV-OPS standalone workbench is not installed on this computer.")?;
+            let mut env_pairs = Vec::new();
+            if let Some(tdir) = resolve_telemetry_dir() {
+                env_pairs.push(("DEV_NODE_TELEMETRY_DIR", tdir.to_string_lossy().to_string()));
+            }
+            spawn_detached(&bin, &args, &env_pairs)?;
+            Ok("Launched standalone DEV-OPS workbench.".into())
+        }
+        "dev_ops_web" => {
+            let url = format!("http://127.0.0.1:{bridge_port}/ui");
+            let status = Command::new("/usr/bin/gio")
+                .args(["open", &url])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_err(|_| "Could not open system browser for DEV-OPS Live Command.")?;
+            if !status.success() {
+                return Err("Set a default web browser and try again.".into());
+            }
+            Ok(format!("Opened DEV-OPS Live Command ({url})."))
+        }
+        "android_studio" => {
+            let bin = home.join("Applications/android-studio/bin/studio");
+            if !is_executable_file(&bin) {
+                return Err("Android Studio is not installed in ~/Applications/android-studio.".into());
+            }
+            spawn_detached(&bin, &[], &[])?;
+            Ok("Launched Android Studio.".into())
+        }
+        "dev_library_folder" => open_folder_with_gio(&home.join("Development Library"), "Development Library"),
+        _ => Err("Unknown or disallowed application launcher key.".into()),
     }
 }
 
@@ -1772,5 +1935,32 @@ mod tests {
         assert_eq!(briefings.len(), 1);
         assert_eq!(briefings[0].model, "qwen3.5:9b");
         assert!(latest.is_some());
+    }
+
+    #[test]
+    fn fleet_launch_rejects_unknown_keys() {
+        let err = launch_allowlisted_fleet_app("../evil", 18443).unwrap_err();
+        assert!(err.contains("disallowed"));
+        let err2 = launch_allowlisted_fleet_app("", 18443).unwrap_err();
+        assert!(err2.contains("disallowed"));
+    }
+
+    #[test]
+    fn fleet_override_loader_handles_missing_and_valid_json() {
+        let dir = env::temp_dir().join(format!("devman-fleet-ov-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing.json");
+        assert_eq!(read_fleet_local_overrides(&missing), json!({}));
+
+        let valid = dir.join("valid.json");
+        fs::write(&valid, r#"{"host_label":"TEST-HOST","note":"ok"}"#).unwrap();
+        let loaded = read_fleet_local_overrides(&valid);
+        assert_eq!(loaded["host_label"], "TEST-HOST");
+
+        let invalid = dir.join("invalid.json");
+        fs::write(&invalid, "not-json").unwrap();
+        assert_eq!(read_fleet_local_overrides(&invalid), json!({}));
+        let _ = fs::remove_dir_all(&dir);
     }
 }

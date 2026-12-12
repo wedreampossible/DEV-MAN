@@ -4,7 +4,8 @@ set -euo pipefail
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd -P)"
 DIST_DIR="$SCRIPT_DIR/dist"
-PKG_NAME="devman-workstation-setup_1.3.1_all.deb"
+PKG_VERSION="$(awk '/^Version:/ {print $2}' "$SCRIPT_DIR/debian/control")"
+PKG_NAME="devman-workstation-setup_${PKG_VERSION}_all.deb"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
