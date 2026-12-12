@@ -277,8 +277,9 @@
     <div class="section-head">
       <h2>Paste-Ready Antigravity / Muse CLI Prompt Templates</h2>
       <span class="meta-note">
-        Every template enforces scan-before-install, official SHA-256 verify, watcher retry loop, zero secret sync, and
-        explicit "Nothing flashed, wiped, formatted, or deleted" reporting.
+        Every template enforces scan-before-install, official SHA-256 verify, watcher retry loop, zero secret sync, one
+        mutating agent per repo, desktop icon + labelled folder link where an app is built, and an explicit write/delete
+        confirmation ("Nothing flashed, wiped, formatted, or deleted", naming any owner-confirmed exception).
       </span>
     </div>
     <div class="prompt-stack">

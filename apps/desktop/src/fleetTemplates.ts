@@ -43,7 +43,7 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     name: 'DEV-DAD',
     hardware: 'ASUS ROG Strix G16 G615LW · Intel Core Ultra 9 275HX · 62 GiB RAM · RTX 5080 Mobile (16 GB VRAM)',
     os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma Wayland)',
-    role: 'Primary studio workstation, DEV-CLOUD host, local RTX 5080 Ollama host (127.0.0.1:11434 + tailnet-only), and full DEV-OPS / ESP32 / Android workbench.',
+    role: 'Primary studio workstation, DEV-CLOUD host, local RTX 5080 Ollama host (5 models, 127.0.0.1:11434 + tailnet-only), Muse + Antigravity Desktop/CLI + Lumo + Copilot + Codex workbench, and full DEV-OPS / ESP32 / Android workbench. Machine disk and mount details stay in local overrides.',
     syncRule: 'Sole Google Drive snapshot publisher (devman-drive-backup.timer). Never syncs ~/ESP32-Backups (0700), phone backups, keys, or tokens.',
     defaultStatus: 'DONE',
   },
@@ -61,7 +61,7 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     name: 'DEV-SON',
     hardware: 'ASUS ROG Zephyrus M16 GU603ZW · RTX 3070 Ti (8 GB VRAM)',
     os: 'Kubuntu LTS (x86_64)',
-    role: 'Secondary workstation enrolled in 3 clicks via devman-workstation-setup .deb (8 GB VRAM local Ollama tier + tailnet access to DEV-DAD :11434 & DEV-NODE :18443).',
+    role: 'Secondary workstation enrolled via devman-workstation-setup .deb (8 GB VRAM local Ollama tier + tailnet access to DEV-DAD :11434 & DEV-NODE :18443). Enrollment Steps 1-3 are DONE; Step 4 remains PENDING.',
     syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 duplicate Drive snapshot timers).',
     defaultStatus: 'PENDING',
   },
@@ -89,6 +89,19 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     launchLabel: 'Launch App',
     folderKey: 'esp32_portable_folder',
     folderLabel: 'Open Portable Folder',
+    details: [
+      'DONE on DEV-DAD: 68 tests passing; first real CYD "LITTLE GUY" verified full backup stored only in ~/ESP32-Backups (0700, DO-NOT-SYNC)',
+      'PENDING: native ARM64 install/use on DEV-NODE and first ESP32-S3 / ESP32-C5 board backups',
+      'Clean source archive only (no device .bin dumps) may be staged in the private Google Drive backup',
+    ],
+  },
+  {
+    id: 'esp32-devcloud-sync',
+    name: 'ESP32-to-DEV-CLOUD Sync',
+    category: 'Paused / Parked',
+    summary: 'PENDING / BLOCKED-BY-ON-HOLD: ESP32 Backup & Recovery portable/source sync into DEV-CLOUD Nextcloud is not DONE because collaborator (Guy) setup is paused by the owner. The local portable folder on DEV-DAD stays intact; only the clean source archive belongs in the private Google Drive backup.',
+    safetyNote: 'ON HOLD - do not advance Guy setup, do not touch ~/DEV-CLOUD local doc edits, and never place device flash dumps in DEV-CLOUD, Git, or Drive project folders.',
+    defaultStatus: 'ON HOLD',
   },
   {
     id: 'ventoy',
@@ -159,14 +172,15 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     id: 'dev-restore',
     name: 'DEV-RESTORE (~/DEV-RESTORE)',
     category: 'Phone Backup & Recovery',
-    summary: 'Planned local-only phone backup, stock payload extraction, and verified recovery studio for OnePlus 7 Pro (GM1911), OnePlus 9 Pro 5G, and Samsung Galaxy Tab S8 Ultra 5G.',
-    safetyNote: 'Approved safety gates: read-only first backups, SHA-256 verification, A/B slot awareness, dry-run preview before any flash, strict local-only 0700 storage (never synced), Play Integrity spoofing permanently excluded.',
+    summary: 'PENDING build: PySide6 GUI + devrestore CLI for complete rooted-phone backup/restore, firmware unpacking, boot-image patch proofs on PC copies, and dry-run-proven flashing plans. No flashing in the build task.',
+    safetyNote: 'Backups only to ~/Android-Backups (0700) and firmware only to ~/Android-Firmware; never Git, Drive, or DEV-CLOUD. Play Integrity spoofing permanently excluded.',
     defaultStatus: 'PENDING',
     detectKey: 'dev_restore',
     details: [
-      'Supported targets: OnePlus 7 Pro (GM1911), OnePlus 9 Pro 5G, Galaxy Tab S8 Ultra 5G',
-      'Mandatory gates: read-only backup + SHA-256 verify first; dry-run preview; explicit double-confirmation before any write; mode 0700 local-only backup storage with DO-NOT-SYNC guard',
-      'Permanent exclusion: zero Play Integrity spoofing (PIF, keybox, TrickyStore, denylist/root-hiding)',
+      'Approved 5-target list: (1) Pixel 11 Pro XL (generic Pixel, runtime codename discovery, factory/OTA, init_boot), (2) OnePlus 7 Pro guacamole (physical A/B, no super, boot patching), (3) OnePlus 9 Pro lemonadep (dynamic/super, vendor_boot), (4) OnePlus 15 (init_boot, my_* partitions, anti-rollback), (5) Generic A/B fallback',
+      'Centrepiece: EFS/persist/modem identity + dual-slot boot chain + streamed raw partitions + userdata/apps/Magisk modules/NetHunter chroot archives, one verified manifest, honest FBE device-bound restore limits',
+      'Patch adapters Magisk/KernelSU/KernelSU-Next/APatch/SukiSU/Wild_KSU with kernel/KMI compatibility refusals; this 4.14 non-GKI phone is Magisk-only unless an adapter proves otherwise on a PC copy',
+      'Firmware payload.bin/factory unpacking, bootloader-vs-fastbootd dry-run routing, SOS panel, desktop icon DEV-RESTORE + DEV-RESTORE Folder link',
     ],
   },
   {
@@ -205,13 +219,13 @@ Mandatory Operating Rules:
 Verification Loop (Watch -> Fix/Retry -> Confirm):
 1. Verify devman-drive-backup.service (Result=success), devman-drive-status, verify_backups.py across all 7 groups (0 errors, 0 omissions), and rclone lsf on Google Drive.
 2. Verify DEV-DAD and DEV-NODE share the identical clean origin/main commit, DEV-OPS-aarch64.AppImage SHA-256 matches SHA256SUMS.txt on both hosts, and --smoke-test exits 0 on DEV-NODE.
-3. Remove all adb reverse rules (adb reverse --remove-all) on OnePlus 7 Pro, confirm tailscale serve on DEV-NODE is tailnet-only (0 Funnel), verify phone-side ping + curl to DEV-NODE :18443/health and DEV-DAD :11434/api/tags over pure Tailscale, capture a phone screenshot showing 8/8 live radios with 0 logcat crashes.
+3. Remove all adb reverse rules (adb reverse --remove-all) on OnePlus 7 Pro, confirm tailscale serve on DEV-NODE is tailnet-only (0 Funnel), verify phone-side ping + curl to DEV-NODE :18443/health and DEV-DAD :11434/api/tags over pure Tailscale, force-stop + relaunch DEV-OPS to prove saved Tailscale endpoint fields survive (v2.3.2+), capture a phone screenshot showing 8/8 live radios with 0 logcat crashes.
 4. Report in plain words with exact evidence and explicitly confirm: "Nothing flashed, wiped, formatted, or deleted."`,
   },
   {
     id: 'nethunter-final-sweep',
     number: 2,
-    title: 'Finish OnePlus 7 Pro Kali NetHunter Local Tool, External Monitor, HID & KeX Test Sweep',
+    title: 'Finish OnePlus 7 Pro Kali NetHunter Final Local Sweep (Tools, Services, Wi-Fi, Bluetooth, HID, Apps & KeX)',
     person: 'Owner',
     device: 'OnePlus 7 Pro (GM1911 / guacamole) connected to DEV-DAD',
     app: 'Kali NetHunter + KeX + USB HID + External Display',
@@ -230,25 +244,27 @@ Mandatory Operating Rules:
 - Permanently exclude Play Integrity spoofing (PIF, keybox, TrickyStore, denylist/root-hiding).
 - Use literal statuses only: DONE, IN PROGRESS, PENDING, UNCONFIRMED, ON HOLD.
 
-Test & Fix Loop (Watch -> Fix/Retry -> Verify):
-1. Verify kernel version, Magisk status, active A/B slot, and clean dpkg --audit inside /data/local/nhsystem/kali-arm64.
-2. Run a non-destructive read-only local tool sweep (nmap --version, tshark --version, aircrack-ng --help, python3, rtl_test/meshtastic CLI check) and repair any broken symlinks/permissions cleanly.
-3. Test KeX server startup & loopback port readiness, USB HID gadget descriptor presence (read-only check; do not inject keystrokes into host), and external HDMI/USB-C monitor readiness with scrcpy preview check.
-4. Record verified PASS/FAIL evidence into ~/Development Library/DEV-MAN-Fleet-and-App-Registry.md and report in plain words with explicit confirmation: "Nothing flashed, wiped, formatted, or deleted."`,
+Test & Fix Loop (background watcher + Watch -> Fix/Retry -> Verify; safe local tests only: own phone, own network, localhost):
+1. Verify kernel, Magisk + NetHunter module, active slot B, battery, and clean dpkg --audit / no pending upgrades inside /data/local/nhsystem/kali-arm64. Preserve the kernel-4.14 systemd shims and backed-up postinst scripts.
+2. Prove Kali tools run: nmap (localhost + own gateway only), tcpdump + tshark loopback capture, aircrack-ng suite, hashcat, john, hydra, msfconsole -q -x "version; exit", sqlmap, gobuster/dirb, ncat + socat loopback transfer, bettercap, responder, Impacket, python3 + pip, git, ssh client + sshd -t.
+3. Services: start SSH and Apache/nginx (and PostgreSQL for Metasploit if present) in the chroot, prove local listening + a localhost request, then stop cleanly.
+4. Wi-Fi/Bluetooth/USB: managed wlan0 on the owner network; strict monitor test (iw set type monitor, prove type is really monitor or record the clean EOPNOTSUPP verdict + external-adapter requirement); Bluetooth adapter + scan; HID /dev/hidg0 via NetHunter USB Arsenal with one harmless test keystroke and clean disable, ADB still working after.
+5. Apps/KeX via scrcpy: NetHunter, NetHunter Terminal, KeX VNC session, Termux + add-ons, PCAPdroid, WiGLE, Hacker's Keyboard launch with 0 crashes. Fix from evidence; Magisk ZIP only if a test proves a module fault (back up the current boot image first).
+6. Record PASS/FAIL evidence into ~/Development Library/DEV-MAN-Fleet-and-App-Registry.md, end with the phone in Android on slot B over ADB, and report in plain words with explicit confirmation: "Nothing flashed, wiped, formatted, or deleted."`,
   },
   {
     id: 'build-dev-restore',
     number: 3,
     title: 'Finish Android Prep & Build DEV-RESTORE (~/DEV-RESTORE) + First Complete Read-Only Phone Backup',
     person: 'Owner',
-    device: 'DEV-DAD (x86_64) + OnePlus 7 Pro (GM1911)',
-    app: 'DEV-RESTORE (Desktop GUI + CLI)',
-    folder: '~/DEV-RESTORE (source) and ~/DEV-RESTORE-Backups (0700 DO-NOT-SYNC)',
+    device: 'DEV-DAD (x86_64) + OnePlus 7 Pro (GM1911 / guacamole)',
+    app: 'DEV-RESTORE (PySide6 GUI + devrestore CLI)',
+    folder: '~/DEV-RESTORE (source), ~/Android-Backups (0700, never sync), ~/Android-Firmware',
     pasteTarget: 'Muse CLI or Antigravity CLI on DEV-DAD',
     body: `Person: Owner
-Device: DEV-DAD (x86_64) + OnePlus 7 Pro (GM1911)
-App: DEV-RESTORE (Desktop GUI + CLI)
-Folder: ~/DEV-RESTORE (source) and ~/DEV-RESTORE-Backups (0700 DO-NOT-SYNC)
+Device: DEV-DAD (x86_64) + OnePlus 7 Pro (GM1911 / guacamole)
+App: DEV-RESTORE (PySide6 GUI + devrestore CLI)
+Folder: ~/DEV-RESTORE (source), ~/Android-Backups (0700, never sync), ~/Android-Firmware
 Paste Target: Muse CLI or Antigravity CLI on DEV-DAD
 
 Mandatory Operating Rules:
@@ -258,11 +274,18 @@ Mandatory Operating Rules:
 - Permanently exclude Play Integrity spoofing (PIF, keybox, TrickyStore, denylist/root-hiding).
 - Do NOT flash, wipe, format, or erase the phone.
 
-Build, Test & Verify Loop:
-1. Confirm Android prep (adb, fastboot, scrcpy, payload-dumper-go, udev rules 18d1/2a70/22d9, plugdev) is 100% DONE.
-2. Build ~/DEV-RESTORE with PySide6 GUI + CLI supporting OnePlus 7 Pro (GM1911), OnePlus 9 Pro 5G, and Galaxy Tab S8 Ultra 5G, plus desktop icon and labelled folder link on ~/Desktop.
-3. Run full automated pytest suite (watcher + fix/retry until 100% green) and build verified portable AppImage + SHA256SUMS.
-4. Run the first complete READ-ONLY inventory + verified backup of OnePlus 7 Pro into ~/DEV-RESTORE-Backups (mode 0700, DO-NOT-SYNC) and verify every SHA-256 checksum.
+Approved 5-Target List (use literally, no other phones):
+(1) Pixel 11 Pro XL (generic Pixel profile, runtime codename discovery, factory/OTA, init_boot)
+(2) OnePlus 7 Pro guacamole (physical A/B, no super, boot patching)
+(3) OnePlus 9 Pro lemonadep (dynamic/super, vendor_boot)
+(4) OnePlus 15 (init_boot, my_* partitions, anti-rollback)
+(5) Generic A/B fallback
+
+Build, Test & Verify Loop (background watcher + fix/retry up to 10 cycles, regression test per fix):
+1. Confirm Android prep scan table first (adb/fastboot winning copies, SDK platform/build-tools, Studio, JDK, scrcpy, payload-dumper-go, 7zip/xz, udev 18d1/2a70/22d9, plugdev, disk space); install only missing official tools.
+2. Build ~/DEV-RESTORE: PySide6 GUI + devrestore CLI, basic/expert modes, desktop icon "DEV-RESTORE" + "DEV-RESTORE Folder" link. Centrepiece complete rooted-phone backup/restore: EFS/persist/modem identity, dual-slot boot chain, streamed + hashed raw partitions, userdata/apps/APKs/Magisk modules/NetHunter chroot archives, one verified manifest + backup browser, restore tiers with honest FBE device-bound limits shown in-app.
+3. Firmware unpacker (Pixel factory zip, Pixel/OnePlus OTA payload.bin via payload-dumper-go, custom ROM, super.img), boot image lab, and patch adapters Magisk/KernelSU/KernelSU-Next/APatch/SukiSU/Wild_KSU on PC copies only with kernel/KMI compatibility refusals (this 4.14 non-GKI kernel: Magisk only unless another adapter proves support). Flashing engine + SOS panel are dry-run proven with correct bootloader-vs-fastbootd routing.
+4. Live loop on this phone: identify with fingerprint-mismatch warning, estimate then run the one-button COMPLETE BACKUP read-only into ~/Android-Backups (0700) and verify manifest/hashes [good], offline Magisk patch proof + KernelSU/APatch refusal verdicts, reboot bootloader -> fastboot detect -> fastbootd if supported -> Android slot B on ADB, dry-run restore/flash plans touch nothing. Full unit suite green.
 5. Report in plain words with exact evidence and confirm: "Nothing flashed, wiped, formatted, or deleted."`,
   },
   {
@@ -290,7 +313,7 @@ Setup & Verification Loop:
 1. List all removable USB drives (TRAN=usb, RM=1) and pause for explicit owner confirmation of the target stick.
 2. After explicit confirmation, initialize Ventoy on the chosen stick (GPT + Secure Boot support), verify partition table and Ventoy mount cleanly.
 3. Copy owner-approved ISOs (and optionally DEV-MAN-OFF-GRID-MASTER) onto the Ventoy data partition and verify SHA-256 checksums on the USB stick after sync.
-4. Safely unmount/eject and report exact verified device, partitions, and SHA-256 receipts in plain words.`,
+4. Safely unmount/eject and report exact verified device, partitions, and SHA-256 receipts in plain words, explicitly confirming: "Nothing flashed, wiped, formatted, or deleted except the owner-confirmed target USB stick named above."`,
   },
   {
     id: 'first-esp32-backups',
@@ -313,7 +336,7 @@ Mandatory Operating Rules:
 - Strictly READ-ONLY flash reads — NEVER erase, write, or flash any ESP32 board during backup.
 
 Backup & Verification Loop (Watch -> Retry -> Verify):
-1. Detect connected ESP32-S3 / ESP32-C5 boards via /dev/serial/by-id/* and esp32br probe (recording chip type, MAC, and flash size).
+1. Detect connected ESP32-S3 / ESP32-C5 boards via esp32br detect + esp32br identify (recording chip type, MAC, and flash size).
 2. Run read-only full-flash backups via esp32br into ~/ESP32-Backups/<label>-<mac>-<timestamp>/ with automatic partition table detection and SHA-256 verification.
 3. Verify each saved backup folder with esp32br verify (100% SHA-256 pass) and re-check that ~/esp32-dev/ESP32-Backup-Recovery and ~/ESP32-Backup-Recovery-Portable contain 0 flash dumps.
 4. Report exact chip, flash size, folder path, and SHA-256 receipt in plain words, and explicitly confirm: "Nothing flashed, wiped, formatted, or deleted."`,
