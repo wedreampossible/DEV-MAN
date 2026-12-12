@@ -130,6 +130,11 @@ if [ -n "$DEB_FOUND" ]; then
   cp -f "$DEB_FOUND" "$STAGE/DEV-OPS-Release/$(basename "$DEB_FOUND")"
   echo "  [STAGED DEB] $(basename "$DEB_FOUND")"
 fi
+ESP32_PORTABLE="$HOME/ESP32-Backup-Recovery-Portable/ESP32-Backup-Recovery-1.0.0-x86_64.AppImage"
+if [ -f "$ESP32_PORTABLE" ]; then
+  cp -f "$ESP32_PORTABLE" "$STAGE/DEV-OPS-Release/$(basename "$ESP32_PORTABLE")"
+  echo "  [STAGED APPIMAGE] $(basename "$ESP32_PORTABLE")"
+fi
 
 echo "=== [3/6] Staging Compiled ESP32 / Heltec LoRa V4 / T-Dongle-S3 / Meshtastic Firmware ==="
 ESP_ROOT="$PROJECTS_ROOT/esp32-dev"
@@ -167,6 +172,9 @@ fi
 echo "=== [4/6] Staging Recovery Manuals & Writing 1-Command RESTORE-OFF-GRID.sh ==="
 if [ -d "$DOCS_DIR" ]; then
   cp -f "$DOCS_DIR"/*.md "$STAGE/docs/" 2>/dev/null || true
+fi
+if [ -f "$HOME/Development Library/Lumo Code Guide.md" ]; then
+  cp -f "$HOME/Development Library/Lumo Code Guide.md" "$STAGE/docs/Lumo Code Guide.md"
 fi
 cp -f "$REPO_ROOT/README.md" "$STAGE/docs/DEV-MAN-README.md" 2>/dev/null || true
 
@@ -217,7 +225,7 @@ chmod 0755 "$STAGE/RESTORE-OFF-GRID.sh"
 echo "=== [5/6] Generating Dual-SHA-256 Kit Manifest & Verifying Private Local MCU-Flash Dumps ==="
 (
   cd "$STAGE"
-  find . -type f ! -name 'SHA256SUMS.txt' ! -name 'MANIFEST-SHA256.txt' | sed 's|^\./||' | LC_ALL=C sort | xargs -r sha256sum > SHA256SUMS.txt
+  find . -type f ! -name 'SHA256SUMS.txt' ! -name 'MANIFEST-SHA256.txt' | sed 's|^\./||' | LC_ALL=C sort | xargs -d '\n' -r sha256sum > SHA256SUMS.txt
   sha256sum SHA256SUMS.txt > MANIFEST-SHA256.txt
   sha256sum -c SHA256SUMS.txt --quiet
   sha256sum -c MANIFEST-SHA256.txt --quiet
