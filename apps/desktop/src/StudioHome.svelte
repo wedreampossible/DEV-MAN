@@ -128,7 +128,7 @@
       <button class="secondary" onclick={startBrief}>Draft a project brief <StudioIcon name="arrow" size={15}/></button>
     </div>
     {#each [
-      ['DEV-NODE & RF Lab','radio','DEV-NODE & RF Lab','Monitor 8 live radios, synced RTX 5080 field briefings, and launch Field Ops or GQRX Waterfall.'],
+      ['DEV-OPS','radio','DEV-OPS Wireless & RF Lab','All 5 DEV-OPS tabs live inside DEV-MAN: 8 radios, FM/NOAA/ADS-B SDR, 915 MHz LoRa, OpenWrt router & RTX 5080 AI.'],
       ['Evidence & Backups','folder','DEV-MAN SYNC & QR Share','Sync Google Drive & Nextcloud, share a project by QR, or prepare an Off-Grid USB.'],
       ['AI Collaboration','spark','AI Collaboration','Open chats, local models and coding clients.'],
       ['Development Tools','tools','Check installed tools','See which developer tools are available on this computer.'],

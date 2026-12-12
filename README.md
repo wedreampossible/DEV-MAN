@@ -93,6 +93,26 @@ Run its tests with `cargo test --locked --offline -p devman-core --test tool_ver
 
 No provider connections, execution workers, device controls, or privileged capabilities are implemented.
 
+## Unified DEV-OPS Workspace & Hardware Lab (`tools/dev-ops/`)
+
+DEV-MAN embeds the full 5-tab **DEV-OPS** wireless, SDR, 915 MHz LoRa Meshtastic, OpenWrt router, and RTX 5080 AI workbench natively inside `Open DEV-MAN` (`apps/desktop/src/RfLab.svelte` + `apps/desktop/src-tauri/src/rflab.rs`), alongside the unified source tree under `tools/dev-ops/`:
+
+- `tools/dev-ops/backend/` — Passive Wi-Fi/BLE/Zigbee guardian, exclusive RTL-SDR Blog V4 arbiter, 915 MHz Meshtastic mux client, loopback HTTP/WebAudio/`rtl_tcp` bridge (`127.0.0.1:18443` / `:1234`), and standalone GTK3 GUI (`dev-ops`, `dev-ops-gui`).
+- `tools/dev-ops/firmware/` — Clean ESP32-C5 dual-band/Zigbee scout, Heltec LoRa 32 V4 monitor, and LILYGO T-Dongle-S3 pocket HUD firmware sources + GPIO pinouts.
+- `tools/dev-ops/packaging/` — Portable `DEV-OPS-x86_64.AppImage`, `DEV-OPS-aarch64.AppImage`, and `DEV-OPS-NetHunter.apk` builders (`scripts/build-dev-ops.sh`).
+- `tools/dev-ops/mcp/telemetry_mcp.py` — Read-only stdio JSON-RPC MCP server (`dev-node-telemetry`).
+
+### One-Command DEV-OPS Toolchain & Workstation Setup
+
+To bootstrap all `DEV-OPS` SDR, ADS-B, Packet, GPS, udev (`99-devops-rf-lab.rules`), Python MCU (`esptool`, `meshtastic`, `mpremote`), and `arduino-cli` (`esp32:esp32`) dependencies on Kubuntu/Ubuntu (`x86_64`) or Raspberry Pi OS (`aarch64`):
+
+```sh
+bash scripts/install-dev-ops-deps.sh
+bash scripts/build-dev-ops.sh
+```
+
+Or install the click-only graphical workstation kit `devman-workstation-setup_1.3.0_all.deb` (built with `bash tools/workstation-setup/build-deb.sh`).
+
 ## Development and verification
 
 Use the existing pinned dependencies; do not install or download packages as

@@ -116,7 +116,7 @@
         <DriveBackup/>
       {:else if active === 'Development Tools'}
         <DevelopmentTools/>
-      {:else if active === 'DEV-NODE & RF Lab'}
+      {:else if active === 'DEV-OPS'}
         <RfLab/>
       {:else if active === 'AI Collaboration'}
         <AICollaboration/>

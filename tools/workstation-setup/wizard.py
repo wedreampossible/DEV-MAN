@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""DEV-MAN Workstation Setup (v1.2.0) — Click-Only Graphical Bootstrap Wizard.
+"""DEV-MAN Workstation Setup (v1.3.0) — Click-Only Graphical Bootstrap Wizard.
 
 Zero-terminal workstation setup for:
   - DEV-DAD  : x86_64 ASUS RTX 5080 (~16 GB VRAM) — Primary Drive publisher, 12B-20B CUDA Ollama tier
@@ -10,8 +10,8 @@ Zero-terminal workstation setup for:
 Enforces single-publisher Google Drive safety (scope = drive.readonly on replica PCs,
 zero devman-drive-backup.* timers), discovers Nextcloud portal URLs dynamically from
 ~/.config/Nextcloud/nextcloud.cfg and Tailscale peer IPs dynamically from `tailscale status --json`,
-installs DEV-NODE Field Ops AppImage + dev-node-telemetry MCP across agy/lumo/codex/copilot,
-and never prints or copies tokens, client secrets, or passwords.
+installs DEV-OPS AppImage + full DEV-OPS SDR/LoRa/MCU toolchain (`scripts/install-dev-ops-deps.sh`)
++ dev-node-telemetry MCP across agy/lumo/codex/copilot, and never prints or copies secrets.
 """
 
 from __future__ import annotations
@@ -35,8 +35,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-APP_TITLE = "DEV-MAN Workstation Setup (v1.2.0)"
-APP_VERSION = "1.2.0"
+APP_TITLE = "DEV-MAN Workstation Setup (v1.3.0)"
+APP_VERSION = "1.3.0"
 GCP_CLIENTS_URL = "https://console.cloud.google.com/auth/clients"
 LUMO_CODE_INSTALLER_URL = "https://lumo.protondownload.com/code/latest/install.sh"
 HANDOFF_LANES = ("Codex", "Antigravity", "ChatGPT", "Gemini", "Muse")
@@ -157,22 +157,31 @@ def configure_fleet_stream_and_field_ops(
     )
 
     is_arm = arch.lower() in ("aarch64", "arm64")
-    appimage_name = "DEV-NODE-Field-Ops-aarch64.AppImage" if is_arm else "DEV-NODE-Field-Ops-x86_64.AppImage"
+    appimage_candidates = (
+        ["DEV-OPS-aarch64.AppImage", "DEV-NODE-Field-Ops-aarch64.AppImage"]
+        if is_arm
+        else ["DEV-OPS-x86_64.AppImage", "DEV-NODE-Field-Ops-x86_64.AppImage"]
+    )
+    appimage_name = appimage_candidates[0]
     search_dirs = [
+        home / "Nextcloud" / "DEV-MAN Workstation" / "DEV-OPS-Release",
         home / "Nextcloud" / "DEV-MAN Workstation" / "Field-Ops-v2.0",
+        field_data / "DEV-OPS-Release",
         field_data / "Field-Ops-USB-Release",
         home / "Downloads",
     ]
     found_src: Path | None = None
     for sdir in search_dirs:
-        cand = sdir / appimage_name
-        if cand.is_file():
+        for cand_name in appimage_candidates:
+            cand = sdir / cand_name
+            if not cand.is_file():
+                continue
             sums = sdir / "SHA256SUMS.txt"
             if sums.is_file():
                 expected = ""
                 for ln in sums.read_text(encoding="utf-8", errors="replace").splitlines():
                     parts = ln.strip().split()
-                    if len(parts) >= 2 and parts[-1].endswith(appimage_name):
+                    if len(parts) >= 2 and parts[-1].endswith(cand_name):
                         expected = parts[0].lower()
                         break
                 if expected:
@@ -181,11 +190,14 @@ def configure_fleet_stream_and_field_ops(
                         log(f"Skipping {cand}: SHA-256 mismatch against SHA256SUMS.txt.")
                         continue
             found_src = cand
+            appimage_name = cand_name
+            break
+        if found_src is not None:
             break
 
     if found_src is not None:
-        bin_dst = home / ".local" / "bin" / appimage_name
-        apps_dst = home / "Applications" / "DEV-NODE-Field-Ops.AppImage"
+        bin_dst = home / ".local" / "bin" / appimage_candidates[0]
+        apps_dst = home / "Applications" / "DEV-OPS.AppImage"
         bin_dst.parent.mkdir(parents=True, exist_ok=True)
         apps_dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(found_src, bin_dst)
@@ -196,9 +208,9 @@ def configure_fleet_stream_and_field_ops(
         entry = f"""[Desktop Entry]
 Version=1.0
 Type=Application
-Name=DEV-NODE Field Ops
+Name=DEV-OPS
 GenericName=Full-Spectrum RF, SDR, LoRa & Defensive Security Workbench
-Comment=Connect live to DEV-NODE's 8-radio stream and RTX 5080 AI briefings
+Comment=Connect live to DEV-OPS 8-radio stream, OpenWrt router & RTX 5080 AI briefings
 Path={field_data}
 Exec=/usr/bin/env DEV_NODE_TELEMETRY_DIR="{field_data}" DEVNODE_BRIDGE_URL="{bridge_url}" "{bin_dst}" --appimage-extract-and-run
 Icon=dev-node-field-ops
@@ -208,13 +220,13 @@ StartupWMClass=org.devman.DevNodeFieldOps
 """
         for folder in (home / ".local" / "share" / "applications", home / "Desktop"):
             folder.mkdir(parents=True, exist_ok=True)
-            dst = folder / "dev-node-field-ops.desktop"
+            dst = folder / "dev-ops.desktop"
             _write_inplace_preserve_inode(dst, entry, 0o755)
             if shutil.which("gio"):
                 run_cmd(["gio", "set", str(dst), "metadata::trusted", "true"], timeout=5)
-        log(f"Installed verified {appimage_name} and trusted DEV-NODE Field Ops desktop launcher.")
+        log(f"Installed verified {appimage_name} and trusted DEV-OPS desktop launcher.")
     else:
-        log(f"{appimage_name} not yet synced in ~/Nextcloud/DEV-MAN Workstation/Field-Ops-v2.0; launcher will activate after Nextcloud sync.")
+        log(f"{appimage_name} not yet synced in ~/Nextcloud/DEV-MAN Workstation/; launcher will activate after Nextcloud sync.")
     return endpoints
 
 
@@ -1025,6 +1037,10 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
     configure_default_browser(log, hw.get("arch", platform.machine()))
     configure_nextcloud_sync_limit(log)
     configure_fleet_stream_and_field_ops(log, home, hw.get("arch", platform.machine()))
+    devops_installer = devman_dir / "scripts" / "install-dev-ops-deps.sh"
+    if devops_installer.is_file():
+        log("Bootstrapping DEV-OPS SDR, LoRa & MCU toolchain parity via scripts/install-dev-ops-deps.sh...")
+        run_cmd(["bash", str(devops_installer)], timeout=600)
     register_mcp_clients(log, dev_lib, devman_dir)
     install_antigravity_cli_launcher(log, devman_dir, dev_lib, hw.get("arch", platform.machine()))
     install_lumo_code_and_launcher(log, devman_dir, dev_lib, hw)

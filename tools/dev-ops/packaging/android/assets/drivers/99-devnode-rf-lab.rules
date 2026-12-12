@@ -1,0 +1,30 @@
+# DEV-NODE RF, RTL-SDR Blog V4, Bluetooth 5.3, LoRa V4 & ESP32 Hardware Lab udev rules
+# Grants non-root access, blocks ModemManager & mtp-probe port resets, and auto-unblocks USB Bluetooth 5.3.
+
+# Espressif Native USB JTAG / Serial / DFU / Bootloader (Heltec LoRa V4, ESP32-C5-Zero, LILYGO T-Dongle-S3)
+SUBSYSTEM=="usb", ATTR{idVendor}=="303a", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1", ENV{MTP_NO_PROBE}="1"
+
+# QinHeng CH340 / CH341 / CH343 / CH9102 USB-UART (Waveshare ESP32-C5-WIFI6-KIT, ESP32 CYD 2.8")
+SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1", ENV{MTP_NO_PROBE}="1"
+
+# Silicon Labs CP210x, FTDI, Prolific & u-blox GT-U7 GNSS GPS
+SUBSYSTEM=="usb", ATTR{idVendor}=="10c4", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0403", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0403", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+SUBSYSTEM=="usb", ATTR{idVendor}=="1546", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1", ENV{ID_MM_DEVICE_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1546", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+SUBSYSTEM=="tty", ATTRS{idVendor}=="067b", MODE="0660", GROUP="dialout", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1", ENV{ID_MM_PORT_IGNORE}="1"
+
+# Qualcomm Atheros AR9271 (ath9k_htc) Passive Monitor Adapter
+SUBSYSTEM=="usb", ATTR{idVendor}=="0cf3", ATTR{idProduct}=="9271", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1"
+
+# TP-Link USB Bluetooth 5.3 Long-Range Receiver (2357:0604 Realtek RTL8761BUV) — auto-unblock rfkill on hot-plug
+SUBSYSTEM=="usb", ATTR{idVendor}=="2357", ATTR{idProduct}=="0604", MODE="0660", GROUP="plugdev", TAG+="uaccess", ENV{MTP_NO_PROBE}="1"
+ACTION=="add", SUBSYSTEM=="bluetooth", RUN+="/usr/sbin/rfkill unblock bluetooth"
+
+# RTL-SDR Blog V4 / RTL2832U / R828D Wideband SDR
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", MODE="0666", GROUP="plugdev", TAG+="uaccess", SYMLINK+="rtl_sdr", ENV{MTP_NO_PROBE}="1"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832", MODE="0666", GROUP="plugdev", TAG+="uaccess", SYMLINK+="rtl_sdr", ENV{MTP_NO_PROBE}="1"
