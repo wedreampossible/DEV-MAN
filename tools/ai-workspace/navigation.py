@@ -47,8 +47,8 @@ def application_nodes():
 ALIASES = {"Overview": "Home", "Project Command Center": "Project checkup", "System Intelligence": "This computer"}
 PREVIEWS = {"Firmware & Source", "Jobs & Approvals", "Evidence & Backups"}
 WORKSPACES = ["Overview", "Projects", "Project Builder", "AI Collaboration", "Device Inventory",
-              "Project Command Center", "System Intelligence", "Development Tools", "Workspace guide",
-              "Firmware & Source", "Jobs & Approvals", "Evidence & Backups"]
+              "Project Command Center", "System Intelligence", "Development Tools", "DEV-OPS", "DEV-NAS", "Fleet & Tools",
+              "Workspace guide", "Firmware & Source", "Jobs & Approvals", "Evidence & Backups"]
 
 
 def nav_node():

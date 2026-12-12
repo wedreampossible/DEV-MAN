@@ -48,6 +48,15 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     defaultStatus: 'DONE',
   },
   {
+    id: 'dev-nas',
+    name: 'DEV-NAS',
+    hardware: 'Intel NUC11PAHi5 · 11th Gen Core i5-1135G7 · Intel Iris Xe QuickSync · 16 GiB RAM · NVMe + External 1 TB Vault',
+    os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma Wayland)',
+    role: 'Dedicated Fleet NAS, Jellyfin Hardware-Transcode Media Streamer (:8096), MiniDLNA (:8200), Aria2/AriaNg + qBittorrent Download Manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV Vault (:8088), Nextcloud Hub (:8444), OpenWrt DEV-ROUTER controller, and :18445 Health Bridge.',
+    syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 devman-drive-backup.* units). Runtime LAN/Tailscale endpoints and secrets live strictly in ~/.config/devman/fleet-local-overrides.json (0600) and ~/.config/dev-nas/*.env (0600).',
+    defaultStatus: 'DONE',
+  },
+  {
     id: 'dev-node',
     name: 'DEV-NODE',
     hardware: 'Raspberry Pi 5 (8 GB RAM, 512 GB NVMe, 2712 EEPROM) + 8 USB RF/SDR/LoRa/ESP32 radios',
@@ -77,6 +86,25 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
 ];
 
 export const FLEET_TOOLS: FleetToolEntry[] = [
+  {
+    id: 'dev-nas-hub',
+    name: 'DEV-NAS Stream, Downloads & Multi-Protocol Vault',
+    category: 'Fleet NAS & Media Tunnel',
+    summary: 'Unified /srv/dev-nas storage vault with Jellyfin Intel Iris Xe QuickSync streaming (:8096), MiniDLNA (:8200), Aria2 + AriaNg (:6880), qBittorrent (:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV (:8088), Nextcloud Hub (:8444), OpenWrt DEV-ROUTER telemetry, and :18445 control bridge.',
+    safetyNote: 'Non-destructive storage vault; Tailscale serve is tailnet-only by default (0 public Funnel); credentials and personal IPs stay strictly in local 0600 files.',
+    defaultStatus: 'DONE',
+    detectKey: 'dev_nas_bridge',
+    launchKey: 'dev_nas_hub',
+    launchLabel: 'Open DEV-NAS Hub',
+    folderKey: 'dev_nas_storage_folder',
+    folderLabel: 'Open /srv/dev-nas',
+    details: [
+      'Media Streaming: Jellyfin (:8096) with /dev/dri Intel Iris Xe VA-API hardware transcoding + MiniDLNA (:8200) UPnP',
+      'Download Stack: Authenticated Aria2 RPC (:6800) + pre-wired AriaNg (:6880) + Aria2 Explorer Chrome integration + qBittorrent (:8085)',
+      'Sharing & Remote Tunnel: SMB2/3 + WSDD + Avahi mDNS, LAN/Tailscale NFSv4, hardened SFTP, FileBrowser/WebDAV (:8088), Syncthing (:8384), and Nextcloud Hub (:8444, 16G uploads)',
+      'OpenWrt DEV-ROUTER: Dual-band DEV-ROUTER-2.4ghz & DEV-ROUTER-5ghz live + physical WAN port DHCP/flow-offload armed for 1 Gbps Spectrum',
+    ],
+  },
   {
     id: 'esp32-backup-recovery',
     name: 'ESP32 Backup & Recovery (esp32br)',

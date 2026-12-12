@@ -3,9 +3,20 @@ set -euo pipefail
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJ="$SCRIPT_DIR"
-SDK="$HOME/DEV-NODE/Toolchains/android-sdk"
-ANDROID_JAR="$SDK/platforms/android-34/android.jar"
-D8_JAR="$SDK/build-tools/35.0.0/lib/d8.jar"
+SDK="${ANDROID_HOME:-$HOME/.local/share/android-sdk}"
+if [ ! -d "$SDK/build-tools" ] && [ -d "$HOME/DEV-NODE/Toolchains/android-sdk" ]; then
+  SDK="$HOME/DEV-NODE/Toolchains/android-sdk"
+fi
+BUILD_TOOLS_DIR="$SDK/build-tools/35.0.0"
+if [ -f "$SDK/platforms/android-34/android.jar" ]; then
+  ANDROID_JAR="$SDK/platforms/android-34/android.jar"
+else
+  ANDROID_JAR="$SDK/platforms/android-35/android.jar"
+fi
+D8_JAR="$BUILD_TOOLS_DIR/lib/d8.jar"
+AAPT2_BIN="$(command -v aapt2 || echo "$BUILD_TOOLS_DIR/aapt2")"
+ZIPALIGN_BIN="$(command -v zipalign || echo "$BUILD_TOOLS_DIR/zipalign")"
+APKSIGNER_BIN="$(command -v apksigner || echo "$BUILD_TOOLS_DIR/apksigner")"
 BUILD="$PROJ/build"
 RELEASE_DIR="${DEV_OPS_RELEASE_DIR:-$HOME/DEV-NODE/DEV-OPS-Release}"
 COMPAT_DIR="$HOME/DEV-NODE/Field-Ops-USB-Release"
@@ -30,9 +41,9 @@ if [ -f /lib/firmware/ath9k_htc/htc_9271-1.4.0.fw ]; then
 fi
 ls -lh "$PROJ/assets/drivers/"
 
-echo "=== [2/6] Compiling Android resources & linking assets with native arm64 aapt2 ==="
-/usr/bin/aapt2 compile --dir "$PROJ/res" -o "$BUILD/compiled_res/res.zip"
-/usr/bin/aapt2 link \
+echo "=== [2/6] Compiling Android resources & linking assets with aapt2 ==="
+"$AAPT2_BIN" compile --dir "$PROJ/res" -o "$BUILD/compiled_res/res.zip"
+"$AAPT2_BIN" link \
   -I "$ANDROID_JAR" \
   --manifest "$PROJ/AndroidManifest.xml" \
   -A "$PROJ/assets" \
@@ -63,7 +74,7 @@ find "$BUILD/classes" -name "*.class" > "$BUILD/classes.txt"
 (cd "$BUILD/dex" && zip -q -u "$BUILD/unaligned.apk" classes.dex)
 
 echo "=== [5/6] Page-aligning (zipalign -p 4) & signing v1/v2/v3 APK ==="
-/usr/bin/zipalign -p -f 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
+"$ZIPALIGN_BIN" -p -f 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
 
 if [ ! -f "$KEYSTORE" ]; then
   /usr/bin/keytool -genkeypair \
@@ -80,7 +91,7 @@ fi
 
 rm -f "$RELEASE_DIR/DEV-NODE-Field-Ops-NetHunter-OTG.apk" "$RELEASE_DIR/DEV-NODE-Field-Ops-NetHunter.apk" "$RELEASE_DIR/"*.apk.idsig
 OUT_APK="$RELEASE_DIR/DEV-OPS-NetHunter.apk"
-/usr/bin/apksigner sign \
+"$APKSIGNER_BIN" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias "fieldops" \
   --ks-pass "pass:devnode-fieldops-local" \
@@ -93,8 +104,8 @@ OUT_APK="$RELEASE_DIR/DEV-OPS-NetHunter.apk"
 rm -f "$OUT_APK.idsig"
 
 echo "=== [6/6] Verifying signed Android APK signature, manifest & bundled assets ==="
-/usr/bin/apksigner verify --verbose "$OUT_APK"
-/usr/bin/aapt2 dump badging "$OUT_APK" | sed -n '1,20p' || true
+"$APKSIGNER_BIN" verify --verbose "$OUT_APK"
+"$AAPT2_BIN" dump badging "$OUT_APK" | sed -n '1,20p' || true
 unzip -l "$OUT_APK"
 ls -lh "$OUT_APK"
 mkdir -p "$COMPAT_DIR"

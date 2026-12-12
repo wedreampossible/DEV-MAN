@@ -8,6 +8,21 @@ public final class EndpointSettingsTest {
         expect("saved tailscale ollama",
                 EndpointSettings.clean("http://100.64.0.20:11434", EndpointSettings.DEFAULT_OLLAMA_URL),
                 "http://100.64.0.20:11434");
+        expect("saved nas bridge",
+                EndpointSettings.clean(" http://dev-nas.local:18445/ ", EndpointSettings.DEFAULT_NAS_URL),
+                "http://dev-nas.local:18445");
+        expect("empty nas falls back",
+                EndpointSettings.clean("   ", EndpointSettings.DEFAULT_NAS_URL),
+                EndpointSettings.DEFAULT_NAS_URL);
+        expect("derived jellyfin url",
+                EndpointSettings.serviceUrl("http://dev-nas.local:18445", 8096, ""),
+                "http://dev-nas.local:8096");
+        expect("derived filebrowser url",
+                EndpointSettings.serviceUrl("http://localhost:18445/", 8088, "/"),
+                "http://localhost:8088/");
+        expect("derived nextcloud url",
+                EndpointSettings.serviceUrl("http://dev-nas.local:18445", 8444, ""),
+                "http://dev-nas.local:8444");
         expect("empty falls back",
                 EndpointSettings.clean("  ", EndpointSettings.DEFAULT_BRIDGE_URL),
                 EndpointSettings.DEFAULT_BRIDGE_URL);

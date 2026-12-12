@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import DevNas from './DevNas.svelte';
   import StudioIcon from './StudioIcon.svelte';
   import {
     CLI_PROMPT_TEMPLATES,
@@ -8,7 +9,7 @@
     type EvidenceStatus,
   } from './fleetTemplates';
 
-  type SubTab = 'registry' | 'prompts';
+  type SubTab = 'registry' | 'devnas' | 'prompts';
   type TauriApi = { core: { invoke: <T>(command: string, args: object) => Promise<T> } };
 
   function tauriInvoke<T>(command: string, args: object): Promise<T> {
@@ -151,6 +152,15 @@
     <button
       type="button"
       role="tab"
+      aria-selected={subTab === 'devnas'}
+      class:active={subTab === 'devnas'}
+      onclick={() => (subTab = 'devnas')}
+    >
+      DEV-NAS Control Panel
+    </button>
+    <button
+      type="button"
+      role="tab"
       aria-selected={subTab === 'prompts'}
       class:active={subTab === 'prompts'}
       onclick={() => (subTab = 'prompts')}
@@ -272,6 +282,8 @@
       {/each}
     </div>
   </section>
+{:else if subTab === 'devnas'}
+  <DevNas embedded={true} />
 {:else}
   <section class="fleet-section">
     <div class="section-head">

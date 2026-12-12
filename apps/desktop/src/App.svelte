@@ -3,6 +3,7 @@
   import { animate } from 'motion/mini';
   import AICollaboration from './AICollaboration.svelte';
   import DevelopmentTools from './DevelopmentTools.svelte';
+  import DevNas from './DevNas.svelte';
   import DriveBackup from './DriveBackup.svelte';
   import FleetRegistry from './FleetRegistry.svelte';
   import ProjectBuilder from './ProjectBuilder.svelte';
@@ -119,6 +120,8 @@
         <DevelopmentTools/>
       {:else if active === 'DEV-OPS'}
         <RfLab/>
+      {:else if active === 'DEV-NAS'}
+        <DevNas/>
       {:else if active === 'Fleet & Tools'}
         <FleetRegistry/>
       {:else if active === 'AI Collaboration'}

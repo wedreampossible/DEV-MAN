@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::{
     env, fs,
     io::{Read, Write},
-    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream, ToSocketAddrs},
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -19,6 +19,7 @@ use std::{
 };
 
 const DEFAULT_BRIDGE_PORT: u16 = 18443;
+const DEFAULT_NAS_PORT: u16 = 18445;
 const OLLAMA_PORT: u16 = 11434;
 const MAX_HTTP_BYTES: usize = 768 * 1024;
 const MAX_FILE_BYTES: u64 = 256 * 1024;
@@ -54,6 +55,8 @@ enum Action {
     BuildOffgridKit,
     FleetRegistry,
     LaunchFleetApp,
+    DevNasStatus,
+    DevNasQueueDownload,
 }
 
 #[derive(Deserialize)]
@@ -74,6 +77,8 @@ pub struct RfLabRequest {
     question: Option<String>,
     model: Option<String>,
     context: Option<String>,
+    nas_url: Option<String>,
+    download_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1732,6 +1737,28 @@ pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSna
             let payload = collect_fleet_registry_local();
             Ok(collect_snapshot(msg, Some(payload)))
         }
+        Action::DevNasStatus => {
+            if let Some(raw_url) = request.nas_url.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                save_dev_nas_override_url(raw_url)?;
+            }
+            let payload = query_dev_nas_status();
+            let msg = if payload["bridge_online"] == true {
+                "Connected to DEV-NAS bridge.".into()
+            } else {
+                "DEV-NAS bridge is currently unreachable at the configured endpoint.".into()
+            };
+            Ok(collect_snapshot(msg, Some(payload)))
+        }
+        Action::DevNasQueueDownload => {
+            let dl = request.download_url.as_deref().unwrap_or("").trim();
+            let res = queue_dev_nas_download(dl)?;
+            let msg = res
+                .get("message")
+                .and_then(Value::as_str)
+                .unwrap_or("Queued download on DEV-NAS Aria2.")
+                .to_string();
+            Ok(collect_snapshot(msg, Some(res)))
+        }
     }
 }
 
@@ -1782,6 +1809,8 @@ fn collect_fleet_registry_local() -> Value {
         "dev_restore": has_home_dir("DEV-RESTORE"),
         "dev_man_release": has_home_exec("DEV-MAN/target/release/devman-desktop"),
         "dev_library_folder": has_home_dir("Development Library"),
+        "dev_nas_bridge": Path::new("/srv/dev-nas").is_dir()
+            || loopback_get_json(DEFAULT_NAS_PORT, "/health", 2).is_some(),
     });
 
     json!({
@@ -1882,8 +1911,308 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             Ok("Launched Android Studio.".into())
         }
         "dev_library_folder" => open_folder_with_gio(&home.join("Development Library"), "Development Library"),
+        "dev_nas_storage_folder" => {
+            let vault = Path::new("/srv/dev-nas");
+            if vault.is_dir() {
+                open_folder_with_gio(vault, "DEV-NAS Storage (/srv/dev-nas)")
+            } else {
+                let (_, host, _) = resolved_dev_nas_target();
+                open_url_with_gio(&format!("http://{host}:8088"), "DEV-NAS FileBrowser")
+            }
+        }
+        "dev_nas_hub" => {
+            let (_, host, nas_port) = resolved_dev_nas_target();
+            open_url_with_gio(&format!("http://{host}:{nas_port}/"), "DEV-NAS Hub")
+        }
+        "dev_nas_jellyfin" => {
+            let (_, host, _) = resolved_dev_nas_target();
+            open_url_with_gio(&format!("http://{host}:8096"), "Jellyfin Media Server")
+        }
+        "dev_nas_ariang" => {
+            let (_, host, _) = resolved_dev_nas_target();
+            open_url_with_gio(&format!("http://{host}:6880"), "AriaNg Download Manager")
+        }
+        "dev_nas_qbittorrent" => {
+            let (_, host, _) = resolved_dev_nas_target();
+            open_url_with_gio(&format!("http://{host}:8085"), "qBittorrent Web UI")
+        }
+        "dev_nas_filebrowser" => {
+            let (_, host, _) = resolved_dev_nas_target();
+            open_url_with_gio(&format!("http://{host}:8088"), "DEV-NAS FileBrowser")
+        }
+        "dev_nas_nextcloud" => {
+            let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
+            let custom_nc = ov
+                .get("dev_nas")
+                .and_then(|d| d.get("nextcloud_url"))
+                .and_then(Value::as_str)
+                .filter(|u| u.starts_with("https://") || u.starts_with("http://"));
+            if let Some(url) = custom_nc {
+                open_url_with_gio(url, "DEV-NAS Nextcloud Hub")
+            } else {
+                let (_, host, _) = resolved_dev_nas_target();
+                open_url_with_gio(&format!("http://{host}:8444"), "DEV-NAS Nextcloud Hub")
+            }
+        }
+        "dev_nas_smb" => {
+            let local_shares = Path::new("/srv/dev-nas/Shares");
+            let (ip, host, _) = resolved_dev_nas_target();
+            if ip.is_loopback() && local_shares.is_dir() {
+                open_folder_with_gio(local_shares, "DEV-NAS Shares (/srv/dev-nas/Shares)")
+            } else {
+                open_url_with_gio(&format!("smb://{host}/"), "DEV-NAS SMB Share")
+            }
+        }
         _ => Err("Unknown or disallowed application launcher key.".into()),
     }
+}
+
+fn is_allowed_fleet_ipv4(ip: Ipv4Addr) -> bool {
+    let oct = ip.octets();
+    let is_cgnat_tailnet = oct[0] == 100 && (oct[1] & 0b1100_0000) == 64;
+    ip.is_loopback() || ip.is_private() || is_cgnat_tailnet
+}
+
+pub(crate) fn parse_dev_nas_endpoint(raw: Option<&str>) -> Result<(Ipv4Addr, String, u16, String), String> {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok((
+            Ipv4Addr::LOCALHOST,
+            "127.0.0.1".into(),
+            DEFAULT_NAS_PORT,
+            format!("http://127.0.0.1:{DEFAULT_NAS_PORT}"),
+        ));
+    };
+    let rest = s
+        .strip_prefix("http://")
+        .ok_or("DEV-NAS bridge endpoint must use http://<host>:<port> on loopback, LAN, or Tailscale.")?
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .trim();
+    if rest.is_empty() || rest.contains('@') || rest.contains(' ') {
+        return Err("Invalid DEV-NAS endpoint host.".into());
+    }
+    let (host, port) = if let Some((h, p_str)) = rest.rsplit_once(':') {
+        let p = p_str
+            .parse::<u16>()
+            .ok()
+            .filter(|&p| p >= 1024)
+            .ok_or("DEV-NAS bridge port must be between 1024 and 65535.")?;
+        (h.trim(), p)
+    } else {
+        (rest, DEFAULT_NAS_PORT)
+    };
+    if host.is_empty()
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+    {
+        return Err("Invalid characters in DEV-NAS host.".into());
+    }
+    let ip = if host.eq_ignore_ascii_case("localhost") {
+        Ipv4Addr::LOCALHOST
+    } else if let Ok(parsed) = host.parse::<Ipv4Addr>() {
+        parsed
+    } else {
+        let mut addrs = (host, port)
+            .to_socket_addrs()
+            .map_err(|_| "Could not resolve DEV-NAS hostname on LAN or Tailscale.")?;
+        addrs
+            .find_map(|sa| match sa {
+                SocketAddr::V4(v4) => Some(*v4.ip()),
+                SocketAddr::V6(_) => None,
+            })
+            .ok_or("DEV-NAS hostname did not resolve to an IPv4 LAN or Tailscale address.")?
+    };
+    if !is_allowed_fleet_ipv4(ip) {
+        return Err("DEV-NAS endpoint must be loopback, private LAN, or Tailscale (public internet IPs are blocked).".into());
+    }
+    let clean_url = format!("http://{host}:{port}");
+    Ok((ip, host.to_string(), port, clean_url))
+}
+
+fn configured_dev_nas_url_string() -> String {
+    if let Some(home) = home_dir() {
+        let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
+        if let Some(u) = ov
+            .get("dev_nas")
+            .and_then(|d| d.get("url"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Ok((_, _, _, clean)) = parse_dev_nas_endpoint(Some(u)) {
+                return clean;
+            }
+        }
+        if let Some(u) = ov
+            .get("hosts")
+            .and_then(|h| h.get("dev-nas"))
+            .and_then(|d| d.get("endpoint"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if let Ok((_, _, _, clean)) = parse_dev_nas_endpoint(Some(u)) {
+                return clean;
+            }
+        }
+    }
+    format!("http://127.0.0.1:{DEFAULT_NAS_PORT}")
+}
+
+fn resolved_dev_nas_target() -> (Ipv4Addr, String, u16) {
+    let url = configured_dev_nas_url_string();
+    match parse_dev_nas_endpoint(Some(&url)) {
+        Ok((ip, host, port, _)) => (ip, host, port),
+        Err(_) => (Ipv4Addr::LOCALHOST, "127.0.0.1".into(), DEFAULT_NAS_PORT),
+    }
+}
+
+fn save_dev_nas_override_url(raw_url: &str) -> Result<String, String> {
+    let (_, _, _, clean_url) = parse_dev_nas_endpoint(Some(raw_url))?;
+    let home = home_dir().ok_or("Could not resolve home directory.")?;
+    let dir = home.join(".config/devman");
+    fs::create_dir_all(&dir).map_err(|_| "Could not create ~/.config/devman directory.")?;
+    let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+    let path = dir.join("fleet-local-overrides.json");
+    let mut root = read_fleet_local_overrides(&path);
+    if !root.is_object() {
+        root = json!({});
+    }
+    if let Some(obj) = root.as_object_mut() {
+        let entry = obj.entry("dev_nas").or_insert_with(|| json!({}));
+        if !entry.is_object() {
+            *entry = json!({});
+        }
+        if let Some(dn) = entry.as_object_mut() {
+            dn.insert("url".into(), Value::String(clean_url.clone()));
+        }
+    }
+    let serialized = serde_json::to_string_pretty(&root).map_err(|_| "Failed to serialize overrides.")?;
+    let tmp = dir.join(".fleet-local-overrides.json.tmp");
+    fs::write(&tmp, format!("{serialized}\n")).map_err(|_| "Failed writing local overrides.")?;
+    let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    fs::rename(&tmp, &path).map_err(|_| "Failed saving local overrides atomically.")?;
+    let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+    Ok(clean_url)
+}
+
+fn fleet_http_json(
+    ip: Ipv4Addr,
+    host_hdr: &str,
+    port: u16,
+    method: &str,
+    path: &str,
+    payload: Option<&Value>,
+    timeout_secs: u64,
+) -> Result<Value, String> {
+    if !is_allowed_fleet_ipv4(ip) {
+        return Err("Blocked non-private/non-Tailscale destination.".into());
+    }
+    let addr: SocketAddr = SocketAddrV4::new(ip, port).into();
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(1400))
+        .map_err(|_| format!("DEV-NAS bridge at {host_hdr}:{port} is unreachable."))?;
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(4)));
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(timeout_secs)));
+    let body = payload
+        .map(serde_json::to_vec)
+        .transpose()
+        .map_err(|_| "Failed encoding JSON body.")?
+        .unwrap_or_default();
+    let req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host_hdr}:{port}\r\nAccept: application/json\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        body.len()
+    );
+    stream
+        .write_all(req.as_bytes())
+        .and_then(|_| stream.write_all(&body))
+        .map_err(|_| "Failed sending request to DEV-NAS bridge.")?;
+    let mut raw = Vec::new();
+    stream
+        .take(MAX_HTTP_BYTES as u64 + 16385)
+        .read_to_end(&mut raw)
+        .map_err(|_| "Timed out reading DEV-NAS bridge response.")?;
+    let head_end = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or("Malformed HTTP response from DEV-NAS bridge.")?;
+    let header_str = std::str::from_utf8(&raw[..head_end]).map_err(|_| "Invalid HTTP headers.")?;
+    let mut chunked = false;
+    for ln in header_str.split("\r\n").skip(1) {
+        if let Some((k, v)) = ln.split_once(':') {
+            if k.eq_ignore_ascii_case("transfer-encoding") && v.to_ascii_lowercase().contains("chunked") {
+                chunked = true;
+            }
+        }
+    }
+    let body_slice = &raw[head_end + 4..];
+    let decoded = if chunked {
+        decode_chunked(body_slice)?
+    } else {
+        body_slice.to_vec()
+    };
+    serde_json::from_slice(&decoded).map_err(|_| "DEV-NAS bridge returned invalid JSON.".into())
+}
+
+fn query_dev_nas_status() -> Value {
+    let configured_url = configured_dev_nas_url_string();
+    let Ok((ip, host, port, _)) = parse_dev_nas_endpoint(Some(&configured_url)) else {
+        return json!({
+            "ok": false,
+            "bridge_online": false,
+            "configured_url": configured_url,
+            "error": "Configured DEV-NAS URL is invalid."
+        });
+    };
+    match fleet_http_json(ip, &host, port, "GET", "/all", None, 7) {
+        Ok(mut all) => {
+            if let Some(obj) = all.as_object_mut() {
+                obj.insert("bridge_online".into(), Value::Bool(true));
+                obj.insert("configured_url".into(), Value::String(configured_url));
+            }
+            all
+        }
+        Err(err) => json!({
+            "ok": false,
+            "bridge_online": false,
+            "configured_url": configured_url,
+            "error": err,
+        }),
+    }
+}
+
+fn queue_dev_nas_download(download_url: &str) -> Result<Value, String> {
+    if download_url.is_empty() || download_url.len() > 2048 {
+        return Err("Provide a download URL between 1 and 2048 characters.".into());
+    }
+    if !(download_url.starts_with("http://")
+        || download_url.starts_with("https://")
+        || download_url.starts_with("ftp://")
+        || download_url.starts_with("magnet:"))
+    {
+        return Err("Only http://, https://, ftp://, and magnet: links can be queued.".into());
+    }
+    let (ip, host, port) = resolved_dev_nas_target();
+    let payload = json!({ "url": download_url });
+    fleet_http_json(ip, &host, port, "POST", "/downloads", Some(&payload), 8)
+}
+
+fn open_url_with_gio(url: &str, label: &str) -> Result<String, String> {
+    if !(url.starts_with("http://") || url.starts_with("https://") || url.starts_with("smb://")) {
+        return Err("Blocked unsupported launcher scheme.".into());
+    }
+    let status = Command::new("/usr/bin/gio")
+        .args(["open", url])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|_| format!("Could not open {label}."))?;
+    if !status.success() {
+        return Err(format!("System launcher could not open {label}."));
+    }
+    Ok(format!("Opened {label} ({url})."))
 }
 
 #[cfg(test)]
@@ -1962,5 +2291,24 @@ mod tests {
         fs::write(&invalid, "not-json").unwrap();
         assert_eq!(read_fleet_local_overrides(&invalid), json!({}));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dev_nas_endpoint_parser_enforces_private_or_loopback_boundaries() {
+        let (ip, host, port, clean) = parse_dev_nas_endpoint(None).unwrap();
+        assert_eq!(ip, Ipv4Addr::LOCALHOST);
+        assert_eq!(host, "127.0.0.1");
+        assert_eq!(port, 18445);
+        assert_eq!(clean, "http://127.0.0.1:18445");
+
+        let (ip2, host2, port2, _) = parse_dev_nas_endpoint(Some("http://localhost:18445/all")).unwrap();
+        assert_eq!(ip2, Ipv4Addr::LOCALHOST);
+        assert_eq!(host2, "localhost");
+        assert_eq!(port2, 18445);
+
+        // RFC 5737 public documentation IPv4 must be rejected
+        assert!(parse_dev_nas_endpoint(Some("http://198.51.100.10:18445")).is_err());
+        assert!(parse_dev_nas_endpoint(Some("https://127.0.0.1:18445")).is_err());
+        assert!(parse_dev_nas_endpoint(Some("http://127.0.0.1:80")).is_err());
     }
 }
