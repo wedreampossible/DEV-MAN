@@ -26,8 +26,9 @@ import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
-import devops_config, Iterator
+from typing import Any, Iterator
+
+import devops_config
 
 HOME = Path.home()
 INVENTORY_PATH = HOME / ".config" / "dev-node" / "hardware-inventory.json"
