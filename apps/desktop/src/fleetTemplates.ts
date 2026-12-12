@@ -91,7 +91,7 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     folderLabel: 'Open Portable Folder',
     details: [
       'DONE on DEV-DAD: 68 tests passing; first real CYD "LITTLE GUY" verified full backup stored only in ~/ESP32-Backups (0700, DO-NOT-SYNC)',
-      'PENDING: native ARM64 install/use on DEV-NODE and first ESP32-S3 / ESP32-C5 board backups',
+      'DONE: native ARM64 install on DEV-NODE (esp32br 1.0.0, esptool 5.7.0, 68/68 tests, local ~/ESP32-Backups 0700). PENDING: first ESP32-S3 / ESP32-C5 board backups',
       'Clean source archive only (no device .bin dumps) may be staged in the private Google Drive backup',
     ],
   },
@@ -164,9 +164,15 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     id: 'oneplus-nethunter',
     name: 'OnePlus 7 Pro Kali NetHunter',
     category: 'Mobile & NetHunter',
-    summary: 'GM1911 (guacamole) running OpenELA NetHunter kernel, Magisk, clean Kali ARM64 chroot, and pure-Tailscale DEV-OPS streaming. Local tool, external monitor, HID & KeX sweep still in progress.',
-    safetyNote: 'Play Integrity spoofing (PIF, keybox, TrickyStore, denylist/root-hiding) is permanently excluded.',
+    summary: 'GM1911 (guacamole) running OpenELA NetHunter kernel, Magisk, repaired Kali ARM64 chroot, and pure-Tailscale DEV-OPS streaming. Final local sweep completed 2026-12-12 with an exact DONE/BLOCKED split (see details); overall stays IN PROGRESS only for kernel/external-hardware limits.',
+    safetyNote: 'Play Integrity spoofing (PIF, keybox, TrickyStore, denylist/root-hiding) is permanently excluded. Localhost-only tests; no flashing or package removal in the sweep.',
     defaultStatus: 'IN PROGRESS',
+    details: [
+      'DONE: Metasploit 6.5.12-dev launches (Bootsnap ignores the LLVM symlink-loop tree), searchsploit, localhost dirb/nmap/ncat/Impacket/tshark/aircrack-ng/sox probes, SSH + Apache start/verify/stop, KeX XFCE desktop over localhost VNC (server stopped after test), 39/39 NetHunter Store apps + Termux add-ons, DEV-OPS 8/8 over pure Tailscale with 0 crashes',
+      'BLOCKED by kernel: PostgreSQL cannot start (CONFIG_SYSVIPC is not set, shmget Function not implemented) - Metasploit runs without its database service',
+      'BLOCKED by internal hardware: wlan0 monitor mode (driver returns EOPNOTSUPP and creates managed/EN10MB only, no radiotap) and Kali-side Bluetooth HCI (Android Bluetooth is ON but no HCI controller is exposed to the chroot) - use a supported external USB OTG adapter; kernel drivers + firmware for ATH9K-HTC, RT2800USB, MT7601U, RTL8187 and RTL8XXXU are present',
+      'USB HID: kernel/configfs support compiled in and mass-storage/RNDIS functions present, but no hid gadget is enabled by default - enabling it in NetHunter USB Arsenal remains an owner action (not tested with keystrokes)',
+    ],
   },
   {
     id: 'dev-restore',
