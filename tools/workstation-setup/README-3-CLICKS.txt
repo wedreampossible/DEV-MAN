@@ -1,4 +1,4 @@
-DEV-MAN + DEV-OPS Workstation Setup (v1.3.0) — 3 Clicks, Zero Terminal
+DEV-MAN + DEV-OPS Workstation Setup (v1.3.1) — 3 Clicks, Zero Terminal
 ======================================================================
 Official 3-Machine Fleet Profiles:
   - DEV-DAD  : ASUS RTX 5080 Kubuntu (x86_64, ~16 GB VRAM) — Primary Drive publisher, 12B-20B CUDA Ollama tier
@@ -8,10 +8,10 @@ Official 3-Machine Fleet Profiles:
 
 Click 1 — DOWNLOAD
   Open your DEV-CLOUD Nextcloud portal (or synced `DEV-MAN Workstation/` folder)
-  and download `devman-workstation-setup_1.3.0_all.deb`.
+  and download `devman-workstation-setup_1.3.1_all.deb`.
 
 Click 2 — INSTALL (1 Polkit OK)
-  Double-click `devman-workstation-setup_1.3.0_all.deb` in Dolphin/Discover
+  Double-click `devman-workstation-setup_1.3.1_all.deb` in Dolphin/Discover
   and click Install. Enter your PC password once when prompted.
   This adds `DEV-MAN Workstation Setup` to your Desktop & Application Menu
   and automatically opens the graphical setup window.

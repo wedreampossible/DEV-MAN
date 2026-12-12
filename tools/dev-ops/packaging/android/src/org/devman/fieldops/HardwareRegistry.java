@@ -163,30 +163,41 @@ public final class HardwareRegistry {
     }
 
     /**
-     * Tailscale remote fallback to DEV-NODE :18443 bridge (e.g. http://<tailnet-host>:18443).
-     * When USB-OTG dongles are not plugged directly into the OnePlus, automatically discovers
-     * and lights up DEV-NODE's 8 live radios over private Tailscale WireGuard!
+     * Remote bridge probe: tries USB-tethered adb-reverse loopback (http://127.0.0.1:18443)
+     * first, then any configured Tailscale/LAN DEV-NODE :18443 bridge URL.
+     * Automatically lights up DEV-NODE's 8 live radios and OpenWrt router telemetry!
      */
     public static void mergeRemoteBridge(Snapshot snap, String bridgeBaseUrl) {
-        if (snap == null || bridgeBaseUrl == null || bridgeBaseUrl.trim().isEmpty()) return;
-        String base = bridgeBaseUrl.trim();
-        if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        if (snap == null) return;
+        List<String> candidates = new ArrayList<>();
+        candidates.add("http://127.0.0.1:18443");
+        if (bridgeBaseUrl != null && !bridgeBaseUrl.trim().isEmpty()) {
+            String clean = bridgeBaseUrl.trim();
+            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            if (!candidates.contains(clean)) candidates.add(clean);
+        }
+        for (String base : candidates) {
+            if (tryMergeBridgeUrl(snap, base)) return;
+        }
+    }
+
+    private static boolean tryMergeBridgeUrl(Snapshot snap, String base) {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(base + "/dashboard").openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(2200);
-            conn.setReadTimeout(2800);
-            if (conn.getResponseCode() != 200) return;
+            conn.setConnectTimeout(1800);
+            conn.setReadTimeout(2600);
+            if (conn.getResponseCode() != 200) return false;
             StringBuilder sb = new StringBuilder();
             try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                 String ln;
                 while ((ln = br.readLine()) != null) sb.append(ln);
             }
             JSONObject root = new JSONObject(sb.toString());
-            if (!root.optBoolean("ok", false)) return;
+            if (!root.optBoolean("ok", false)) return false;
             JSONObject dash = root.optJSONObject("dashboard");
-            if (dash == null) return;
+            if (dash == null) return false;
             JSONObject pres = dash.optJSONObject("presence");
             JSONObject router = dash.optJSONObject("router");
             snap.remoteBridgeActive = true;
@@ -226,10 +237,51 @@ public final class HardwareRegistry {
                 if (s.present) total++;
             }
             snap.onlineCount = total;
+            return true;
         } catch (Exception ignored) {
+            return false;
         } finally {
             if (conn != null) conn.disconnect();
         }
+    }
+
+    /** Probe Ollama :11434 (USB adb-reverse 127.0.0.1:11434 first, then configured URL). */
+    public static String probeOllamaModels(String ollamaBaseUrl) {
+        List<String> candidates = new ArrayList<>();
+        candidates.add("http://127.0.0.1:11434");
+        if (ollamaBaseUrl != null && !ollamaBaseUrl.trim().isEmpty()) {
+            String clean = ollamaBaseUrl.trim();
+            if (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+            if (!candidates.contains(clean)) candidates.add(clean);
+        }
+        for (String base : candidates) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(base + "/api/tags").openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(1500);
+                conn.setReadTimeout(2200);
+                if (conn.getResponseCode() != 200) continue;
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                    String ln;
+                    while ((ln = br.readLine()) != null) sb.append(ln);
+                }
+                JSONObject root = new JSONObject(sb.toString());
+                org.json.JSONArray models = root.optJSONArray("models");
+                if (models == null) continue;
+                List<String> names = new ArrayList<>();
+                for (int i = 0; i < models.length(); i++) {
+                    JSONObject m = models.optJSONObject(i);
+                    if (m != null && m.has("name")) names.add(m.optString("name"));
+                }
+                return base + "|" + names.size() + "|" + String.join(", ", names);
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return "";
     }
 
     private static void mark(Snapshot snap, String key, UsbDevice dev, String detail) {

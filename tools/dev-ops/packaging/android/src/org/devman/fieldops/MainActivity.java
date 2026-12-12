@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
     private Spinner spinnerAiModel;
 
     private String latestDigestSummary = "";
+    private String activeOllamaInfo = "";
 
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
         @Override
@@ -182,13 +183,18 @@ public class MainActivity extends Activity {
 
     private void refreshHardwarePresence(boolean manualToast) {
         if (manualToast) {
-            setActivity("Scanning OnePlus USB-C OTG bus, Kali NetHunter & Tailscale DEV-NODE bridge...");
+            setActivity("Scanning OnePlus USB-C OTG bus, USB-reverse & Tailscale DEV-NODE bridge...");
         }
         final String bridgeUrl = entryBridgeUrl != null ? entryBridgeUrl.getText().toString().trim() : "http://127.0.0.1:18443";
+        final String ollamaUrl = entryOllamaUrl != null ? entryOllamaUrl.getText().toString().trim() : "http://127.0.0.1:11434";
         bg.execute(() -> {
             HardwareRegistry.Snapshot snap = HardwareRegistry.scan(MainActivity.this, true);
             HardwareRegistry.mergeRemoteBridge(snap, bridgeUrl);
-            ui.post(() -> applySnapshotToUi(snap, manualToast));
+            final String ollamaProbe = HardwareRegistry.probeOllamaModels(ollamaUrl);
+            ui.post(() -> {
+                activeOllamaInfo = ollamaProbe;
+                applySnapshotToUi(snap, manualToast);
+            });
         });
     }
 
@@ -231,9 +237,16 @@ public class MainActivity extends Activity {
 
         String rootTag = snap.rootAvailable ? "ROOT: YES" : "ROOT: OTG-MODE";
         String bridgeTag = snap.remoteBridgeActive
-                ? ("TAILSCALE DEV-NODE: " + snap.remoteOnlineCount + " LIVE")
+                ? ("DEV-NODE STREAM: " + snap.remoteOnlineCount + " LIVE")
                 : (snap.nethunterChrootAvailable ? "NETHUNTER: ACTIVE" : "KERNEL: " + snap.kernelRelease);
-        lblTopBadges.setText(snap.onlineCount + "/8 Active (" + snap.localOnlineCount + " OTG · " + snap.remoteOnlineCount + " Remote) · " + rootTag + " · " + bridgeTag);
+        String aiTag = "";
+        if (activeOllamaInfo != null && !activeOllamaInfo.isEmpty()) {
+            String[] parts = activeOllamaInfo.split("\\|", 3);
+            if (parts.length >= 2) {
+                aiTag = " · RTX 5080 AI: " + parts[1] + " MODELS";
+            }
+        }
+        lblTopBadges.setText(snap.onlineCount + "/8 Active (" + snap.localOnlineCount + " OTG · " + snap.remoteOnlineCount + " Remote) · " + bridgeTag + aiTag + " · " + rootTag);
 
         if (isPresent(snap, HardwareRegistry.DEV_RTLSDR_V4)) {
             radarView.updateBand(0, 42, "V4 HF Ready");
@@ -252,11 +265,28 @@ public class MainActivity extends Activity {
             radarView.updateBand(3, 0, "Unplugged");
         }
 
-        if (manual) {
-            String note = snap.remoteBridgeActive
-                    ? ("Connected over Tailscale to DEV-NODE (" + snap.remoteOnlineCount + " remote radios + " + snap.localOnlineCount + " local OTG). Router: " + snap.remoteRouterSummary)
-                    : ("Auto-detect complete: " + snap.onlineCount + "/8 OTG devices active (Tailscale DEV-NODE bridge offline).");
-            setActivity(note);
+        if (manual || snap.remoteBridgeActive || (activeOllamaInfo != null && !activeOllamaInfo.isEmpty())) {
+            StringBuilder summary = new StringBuilder();
+            summary.append("DEV-OPS v2.3.1 Live Link Status\n");
+            if (snap.remoteBridgeActive) {
+                summary.append("• DEV-NODE Bridge: ONLINE (" + snap.remoteBridgeUrl + ") — " + snap.remoteOnlineCount + "/8 radios live\n");
+                if (snap.remoteRouterSummary != null && !snap.remoteRouterSummary.isEmpty()) {
+                    summary.append("• Router: " + snap.remoteRouterSummary + "\n");
+                }
+                summary.append("• Home Guardian: " + snap.remoteHomeWifiStatus + "\n");
+            } else {
+                summary.append("• USB-C OTG Active: " + snap.localOnlineCount + "/8 (Remote bridge offline)\n");
+            }
+            if (activeOllamaInfo != null && !activeOllamaInfo.isEmpty()) {
+                String[] parts = activeOllamaInfo.split("\\|", 3);
+                if (parts.length == 3) {
+                    summary.append("• DEV-DAD RTX 5080 AI: ONLINE (" + parts[0] + ") — " + parts[1] + " models: " + parts[2] + "\n");
+                }
+            }
+            setConsole(summary.toString().trim());
+            setActivity(snap.remoteBridgeActive
+                    ? ("Live stream active: " + snap.onlineCount + "/8 radios + " + (activeOllamaInfo.isEmpty() ? "local mode" : "RTX 5080 AI online"))
+                    : ("Auto-detect complete: " + snap.onlineCount + "/8 OTG devices active."));
         }
     }
 
@@ -784,7 +814,7 @@ public class MainActivity extends Activity {
         LinearLayout bridgeRow = new LinearLayout(this);
         bridgeRow.setGravity(Gravity.CENTER_VERTICAL);
         bridgeRow.addView(makeText("DEV-NODE: ", 10.2f, Color.rgb(125, 243, 218), true));
-        entryBridgeUrl = makeEdit("http://127.0.0.1:18443", "DEV-NODE Tailscale :18443 URL");
+        entryBridgeUrl = makeEdit("http://127.0.0.1:18443", "DEV-NODE USB-reverse / Tailscale :18443 URL");
         entryBridgeUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         bridgeRow.addView(entryBridgeUrl, weight1());
         Button bBridgeOpen = makeButton("Live :18443/ui", true);
@@ -808,7 +838,7 @@ public class MainActivity extends Activity {
 
         consoleScroll = new ScrollView(this);
         consoleScroll.setBackground(roundedBox(Color.rgb(10, 15, 22), Color.rgb(37, 53, 73), 7));
-        consoleView = makeText("DEV-OPS v2.3 ready.\nPlug in USB-C OTG gear OR connect over Tailscale to your DEV-NODE :18443 bridge URL to stream all 8 DEV-NODE radios & GL-AXT1800 router live!", 11f, Color.rgb(225, 236, 248), false);
+        consoleView = makeText("DEV-OPS v2.3.1 ready.\nConnect via USB adb-reverse (127.0.0.1:18443 / :11434), plug in USB-C OTG gear, OR connect over Tailscale to stream all 8 DEV-NODE radios & RTX 5080 AI live!", 11f, Color.rgb(225, 236, 248), false);
         consoleView.setTypeface(Typeface.MONOSPACE);
         consoleView.setPadding(dp(8), dp(6), dp(8), dp(6));
         consoleScroll.addView(consoleView);
