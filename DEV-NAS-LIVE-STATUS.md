@@ -10,7 +10,7 @@
 
 Services 12/12
 Vault free 863.328 GiB
-NVMe buffer free 178.530 GiB
+NVMe buffer free 178.400 GiB
 Active downloads 0 at 0.00 MB/s
 Reboot needed No
 
@@ -121,6 +121,11 @@ Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 file
 
 DEV-NAS STANDBY · Services 12/12
 Vault free 826.130 GiB · NVMe buffer free 178.530 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 178.530 GiB
 Active downloads 0 at 0.00 MB/s · Reboot needed No
 Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
 
