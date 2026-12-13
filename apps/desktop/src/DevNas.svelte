@@ -41,8 +41,18 @@
     speed_bps?: number;
   }
 
+  interface VaultFolderEntry {
+    path?: string;
+    exists?: boolean;
+    files_count?: number;
+    total_bytes?: number;
+    human_size?: string;
+    subfolders?: string[];
+  }
+
   interface NasPayload {
     ok?: boolean;
+    version?: string;
     configured_url?: string;
     bridge_online?: boolean;
     error?: string;
@@ -67,9 +77,68 @@
       waiting?: DownloadItem[];
       recent?: DownloadItem[];
     };
+    system_tuning?: {
+      performance_mode?: boolean;
+      governor?: string;
+      sata_lpm?: string;
+      nic?: string;
+      nic_speed?: string;
+      nic_eee?: string;
+      tcp_congestion?: string;
+      ram_accel?: {
+        total_gb?: number;
+        available_gb?: number;
+        cached_gb?: number;
+        zram_active?: boolean;
+        zram_algo?: string;
+        zram_size_gb?: number;
+        ram_transcode_free_gb?: number;
+        ram_transcode_total_gb?: number;
+      };
+      auto_upgrade?: {
+        daily_timer_active?: boolean;
+        pre_reboot_hook_active?: boolean;
+        last_checked_utc?: string;
+        reboot_required?: boolean;
+        reboot_packages?: string[];
+        running_kernel?: string;
+        installed_kernel?: string;
+      };
+    };
+    nvme_turbo_buffer?: {
+      buffer_dir?: string;
+      buffer_free_gb?: number;
+      low_watermark_gb?: number;
+      active_buffered_files?: number;
+      active_buffered_human?: string;
+      last_offload_mbps?: number;
+      last_offloaded_file?: string;
+      total_offloaded_files?: number;
+      safety_valve_state?: string;
+    };
+    vault_folders?: {
+      vault_label?: string;
+      vault_mounted?: boolean;
+      vault_free_gb?: number;
+      vault_total_gb?: number;
+      folders?: Record<string, VaultFolderEntry>;
+    };
+    download_center?: {
+      aria2_online?: boolean;
+      disk_cache_mb?: number;
+      split?: number;
+      file_allocation?: string;
+      download_speed_bps?: number;
+      download_speed_human?: string;
+      active?: number;
+      waiting?: number;
+      stopped?: number;
+      qbittorrent?: { online?: boolean; port?: number };
+      categories?: string[];
+    };
     shares?: {
       smb?: { mdns?: string; lan?: string; tailscale?: string; shares?: string[] };
-      nfs?: { lan_shares?: string; lan_media?: string; tailscale_shares?: string };
+      nfs?: { lan_shares?: string; lan_media?: string; lan_vault?: string; tailscale_shares?: string };
       sftp?: { lan?: string; tailscale?: string };
       links?: Record<string, string>;
     };
@@ -89,9 +158,22 @@
     };
   }
 
+  const DOWNLOAD_CATEGORIES = [
+    { id: 'Chrome-Large-Files', label: 'Downloads / Chrome-Large-Files' },
+    { id: 'ISOs-and-OS-Images', label: 'Downloads / ISOs-and-OS-Images' },
+    { id: 'AI-Models-GGUF', label: 'Downloads / AI-Models-GGUF' },
+    { id: 'Movies', label: 'Movies (1 TB Vault)' },
+    { id: 'Shows', label: 'Shows (1 TB Vault)' },
+    { id: 'Videos (Recorded)', label: 'Videos (Recorded)' },
+    { id: 'Photos', label: 'Photos' },
+  ];
+
+  const VAULT_FOLDER_ORDER = ['Photos', 'Videos (Recorded)', 'Movies', 'Shows', 'Downloads'];
+
   let loading = $state(false);
   let endpointInput = $state('http://127.0.0.1:18445');
   let downloadUrl = $state('');
+  let downloadCategory = $state('Chrome-Large-Files');
   let statusBanner = $state('');
   let errorBanner = $state('');
   let nas = $state<NasPayload>({});
@@ -147,13 +229,17 @@
     loading = true;
     try {
       const snap = await tauriInvoke<{ notice?: string; action_result?: { ok?: boolean; message?: string; error?: string } }>('rf_lab', {
-        request: { action: 'dev_nas_queue_download', download_url: clean },
+        request: {
+          action: 'dev_nas_queue_download',
+          download_url: clean,
+          download_category: downloadCategory,
+        },
       });
       const res = snap?.action_result;
       if (res?.ok === false) {
         errorBanner = res.error || 'Aria2 rejected the download URL.';
       } else {
-        statusBanner = res?.message || snap?.notice || 'Queued download on DEV-NAS Aria2.';
+        statusBanner = res?.message || snap?.notice || 'Queued download into DEV-NAS NVMe Turbo Buffer.';
         downloadUrl = '';
         await refreshNas(false);
       }
@@ -224,28 +310,69 @@
   </div>
   <div class="launcher-strip">
     <button type="button" class="primary-btn" onclick={() => launchTarget('dev_nas_jellyfin')}>
-      Jellyfin Stream (:8096)
+      Jellyfin (:8096)
     </button>
-    <button type="button" class="primary-btn" onclick={() => launchTarget('dev_nas_ariang')}>
-      AriaNg Downloads (:6880)
-    </button>
-    <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_nextcloud')}>
+    <button type="button" class="primary-btn" onclick={() => launchTarget('dev_nas_nextcloud')}>
       Nextcloud (:8444)
     </button>
-    <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_filebrowser')}>
-      FileBrowser (:8088)
+    <button type="button" class="primary-btn" onclick={() => launchTarget('dev_nas_ariang')}>
+      AriaNg (:6880)
     </button>
     <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_qbittorrent')}>
       qBittorrent (:8085)
     </button>
-    <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_smb')}>
-      Open SMB Share
+    <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_filebrowser')}>
+      FileBrowser (:8088)
+    </button>
+    <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_shared_folders')}>
+      Open 2.5G Shared Folders
     </button>
     <button type="button" class="secondary-btn" onclick={() => launchTarget('dev_nas_hub')}>
       DEV-NAS Hub (:18445)
     </button>
   </div>
 </article>
+
+{#if nas.system_tuning}
+  {@const st = nas.system_tuning}
+  {@const up = st.auto_upgrade}
+  {@const ram = st.ram_accel}
+  <article class="nas-card tuning-banner">
+    <div class="card-head">
+      <h2>DEV-NAS 24/7 Always-On Performance, 16 GB RAM Acceleration &amp; Auto-Upgrade</h2>
+      <span class={`status-badge ${up?.reboot_required ? 'badge-pending' : 'badge-done'}`}>
+        {up?.reboot_required
+          ? `REBOOT NEEDED (${(up.reboot_packages || []).join(', ') || 'kernel/system update'})`
+          : 'AUTO-UPGRADE: UP TO DATE'}
+      </span>
+    </div>
+    <div class="pill-strip">
+      <span class={`status-badge ${st.performance_mode ? 'badge-done' : 'badge-progress'}`}>
+        CPU: {(st.governor || 'performance').toUpperCase()}
+      </span>
+      <span class="status-badge badge-done">
+        SATA SSD: {st.sata_lpm || 'max_performance'}
+      </span>
+      <span class="status-badge badge-done">
+        2.5GbE ({st.nic || 'enp89s0'}): {st.nic_speed || '2500Mb/s'} · EEE {st.nic_eee || 'off'}
+      </span>
+      <span class="status-badge badge-done">
+        TCP: {(st.tcp_congestion || 'bbr').toUpperCase()}
+      </span>
+      <span class="status-badge badge-done">
+        RAM Cache: {ram?.cached_gb ?? 0} GiB · zram {ram?.zram_algo || 'lz4'} ({ram?.zram_size_gb ?? 0} GiB) · Transcode tmpfs: {ram?.ram_transcode_free_gb ?? 4} GiB free
+      </span>
+      <span class={`status-badge ${up?.daily_timer_active && up?.pre_reboot_hook_active ? 'badge-done' : 'badge-progress'}`}>
+        APT Timers: Daily {up?.daily_timer_active ? 'ON' : 'OFF'} · Pre-Reboot {up?.pre_reboot_hook_active ? 'ON' : 'OFF'}
+      </span>
+    </div>
+    {#if up?.running_kernel || up?.last_checked_utc}
+      <p class="muted-note">
+        Kernel: <code>{up?.running_kernel || '—'}</code> · Last upgrade check: <code>{up?.last_checked_utc || '—'}</code>
+      </p>
+    {/if}
+  </article>
+{/if}
 
 <div class="nas-grid">
   <article class="nas-card">
@@ -286,15 +413,25 @@
 
   <article class="nas-card">
     <div class="card-head">
-      <h2>Send URL to DEV-NAS Download Manager</h2>
+      <h2>256 GB NVMe Turbo Buffer &rarr; 1 TB SSD Downloader</h2>
       <span class={`status-badge ${badgeClass(nas.downloads?.aria2_online ? 'DONE' : 'PENDING')}`}>
-        {nas.downloads?.aria2_online ? 'ARIA2 LIVE' : 'OFFLINE'}
+        {nas.nvme_turbo_buffer?.safety_valve_state || (nas.downloads?.aria2_online ? 'ARIA2 LIVE' : 'OFFLINE')}
       </span>
     </div>
     <p class="muted-note">
-      Queue any HTTP, HTTPS, FTP, or magnet URL straight into <code>/srv/dev-nas/Downloads/Complete</code> via authenticated Aria2 RPC.
+      Stages HTTP/HTTPS/FTP &amp; magnet transfers on the internal 256 GB PCIe NVMe SSD (512 MiB RAM cache, 16-split
+      <code>falloc</code>), then streams sequentially into <code>/srv/dev-nas</code> with a 35 GiB NVMe free-space safety valve.
     </p>
     <div class="dl-row">
+      <select
+        class="cat-select"
+        bind:value={downloadCategory}
+        aria-label="Destination folder on 1 TB DEV-NAS Vault"
+      >
+        {#each DOWNLOAD_CATEGORIES as cat}
+          <option value={cat.id}>{cat.label}</option>
+        {/each}
+      </select>
       <input
         type="text"
         bind:value={downloadUrl}
@@ -302,14 +439,25 @@
         aria-label="Download URL or magnet link"
       />
       <button type="button" class="primary-btn" onclick={queueDownload} disabled={loading}>
-        Send to DEV-NAS
+        Queue to NVMe Buffer
       </button>
     </div>
+    {#if nas.nvme_turbo_buffer}
+      {@const nb = nas.nvme_turbo_buffer}
+      <p class="muted-note">
+        NVMe Buffer Free: <strong>{nb.buffer_free_gb ?? 0} GiB</strong> ·
+        Buffered Active: <strong>{nb.active_buffered_files ?? 0}</strong> ({nb.active_buffered_human || '0 B'}) ·
+        Last NVMe&rarr;1TB Offload: <strong>{nb.last_offload_mbps ? `${nb.last_offload_mbps} MB/s` : 'Ready'}</strong> ·
+        Total Offloaded: <strong>{nb.total_offloaded_files ?? 0}</strong>
+      </p>
+    {/if}
     {#if nas.downloads}
       <p class="muted-note">
+        Live Speed: <strong>{nas.download_center?.download_speed_human || '0 B/s'}</strong> ·
         Active: <strong>{nas.downloads.num_active ?? 0}</strong> ·
         Waiting: <strong>{nas.downloads.num_waiting ?? 0}</strong> ·
-        Completed/Recent: <strong>{nas.downloads.num_stopped ?? 0}</strong>
+        Completed/Recent: <strong>{nas.downloads.num_stopped ?? 0}</strong> ·
+        qBittorrent: <strong>{nas.download_center?.qbittorrent?.online ? 'ONLINE (:8085)' : 'STANDBY'}</strong>
       </p>
       {#if (nas.downloads.active?.length || 0) > 0}
         <ul class="dl-list">
@@ -355,6 +503,33 @@
 </div>
 
 <div class="nas-grid">
+  {#if nas.vault_folders?.folders}
+    <article class="nas-card">
+      <div class="card-head">
+        <h2>5 Organized 1 TB Vault Folders ({nas.vault_folders.vault_label || 'DEV-NAS-1TB'})</h2>
+        <span class="status-badge badge-done">
+          {nas.vault_folders.vault_free_gb ?? 0} GiB FREE
+        </span>
+      </div>
+      <div class="svc-list">
+        {#each VAULT_FOLDER_ORDER as fname}
+          {@const entry = nas.vault_folders.folders[fname]}
+          {#if entry}
+            <div class="svc-item">
+              <span>
+                <strong>{fname}</strong>
+                <small> · {entry.files_count ?? 0} files ({entry.human_size || '0 B'})</small>
+              </span>
+              <span class={`status-badge ${entry.exists ? 'badge-done' : 'badge-pending'}`}>
+                {entry.exists ? 'SMB3 + NEXTCLOUD + JELLYFIN' : 'MISSING'}
+              </span>
+            </div>
+          {/if}
+        {/each}
+      </div>
+    </article>
+  {/if}
+
   <article class="nas-card">
     <div class="card-head">
       <h2>Service Health Badges ({nas.services?.online_count ?? 0}/{nas.services?.total_count ?? 12} DONE)</h2>
@@ -445,6 +620,24 @@
     border: 1px solid rgba(125, 148, 178, 0.35);
     background: rgba(10, 15, 24, 0.8);
     color: inherit;
+  }
+  .cat-select {
+    padding: 0.45rem 0.65rem;
+    border-radius: 8px;
+    border: 1px solid rgba(75, 214, 194, 0.45);
+    background: rgba(10, 18, 28, 0.92);
+    color: inherit;
+    font-weight: 600;
+  }
+  .pill-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0.35rem 0;
+  }
+  .tuning-banner {
+    border-color: rgba(75, 214, 194, 0.42);
+    background: linear-gradient(145deg, rgba(16, 34, 48, 0.78), rgba(18, 25, 36, 0.9));
   }
   .nas-grid {
     display: grid;

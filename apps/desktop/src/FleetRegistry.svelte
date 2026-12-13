@@ -52,6 +52,48 @@
     releases?: AurgaHubRelease[];
   }
 
+  interface LocalSystemUpdate {
+    present?: boolean;
+    host?: string;
+    mode?: string;
+    last_checked_utc?: string;
+    reboot_required?: boolean;
+    reboot_reason_packages?: string[];
+    running_kernel?: string;
+    installed_kernel?: string;
+    performance_governor?: string;
+    performance_mode?: boolean;
+  }
+
+  interface NasQuickSnapshot {
+    bridge_online?: boolean;
+    configured_url?: string;
+    services?: { online_count?: number; total_count?: number };
+    system_tuning?: {
+      performance_mode?: boolean;
+      governor?: string;
+      nic_speed?: string;
+      nic_eee?: string;
+      tcp_congestion?: string;
+      ram_accel?: { cached_gb?: number; zram_algo?: string; zram_size_gb?: number; ram_transcode_free_gb?: number };
+      auto_upgrade?: { reboot_required?: boolean; reboot_packages?: string[]; last_checked_utc?: string };
+    };
+    nvme_turbo_buffer?: {
+      buffer_free_gb?: number;
+      last_offload_mbps?: number;
+      total_offloaded_files?: number;
+      safety_valve_state?: string;
+    };
+    vault_folders?: {
+      vault_free_gb?: number;
+      folders?: Record<string, { files_count?: number; human_size?: string }>;
+    };
+    download_center?: {
+      download_speed_human?: string;
+      active?: number;
+    };
+  }
+
   let subTab = $state<SubTab>('registry');
   let loading = $state(false);
   let statusBanner = $state('');
@@ -60,7 +102,54 @@
   let detected = $state<Record<string, boolean | string>>({});
   let overrides = $state<LocalOverrides>({});
   let aurgaHub = $state<AurgaHubStatus>({});
+  let localUpdate = $state<LocalSystemUpdate>({});
+  let nasSnap = $state<NasQuickSnapshot>({});
+  let quickDownloadUrl = $state('');
+  let quickDownloadCategory = $state('Chrome-Large-Files');
   let expandedPromptId = $state<string>(CLI_PROMPT_TEMPLATES[0].id);
+
+  async function refreshNasQuick() {
+    try {
+      const snap = await tauriInvoke<{ action_result?: NasQuickSnapshot }>('rf_lab', {
+        request: { action: 'dev_nas_status' },
+      });
+      if (snap?.action_result) {
+        nasSnap = snap.action_result;
+      }
+    } catch {
+      // Optional telemetry when offline or in browser preview
+    }
+  }
+
+  async function queueQuickNasDownload() {
+    const clean = quickDownloadUrl.trim();
+    if (!clean) {
+      errorBanner = 'Paste an HTTP, HTTPS, FTP, or magnet URL to dispatch into the DEV-NAS NVMe Turbo Buffer.';
+      return;
+    }
+    loading = true;
+    errorBanner = '';
+    try {
+      const snap = await tauriInvoke<{ notice?: string; action_result?: { ok?: boolean; message?: string; error?: string } }>('rf_lab', {
+        request: {
+          action: 'dev_nas_queue_download',
+          download_url: clean,
+          download_category: quickDownloadCategory,
+        },
+      });
+      if (snap?.action_result?.ok === false) {
+        errorBanner = snap.action_result.error || 'DEV-NAS rejected the download URL.';
+      } else {
+        statusBanner = snap?.action_result?.message || snap?.notice || 'Queued URL into DEV-NAS NVMe Turbo Buffer.';
+        quickDownloadUrl = '';
+        await refreshNasQuick();
+      }
+    } catch (e) {
+      errorBanner = typeof e === 'string' ? e : 'Could not reach DEV-NAS bridge.';
+    } finally {
+      loading = false;
+    }
+  }
 
   async function refreshRegistry() {
     loading = true;
@@ -73,6 +162,7 @@
           detected?: Record<string, boolean | string>;
           overrides?: LocalOverrides;
           aurga_hub?: AurgaHubStatus;
+          local_system_update?: LocalSystemUpdate;
         };
       }>('rf_lab', {
         request: { action: 'fleet_registry' },
@@ -81,6 +171,8 @@
       if (res?.detected) detected = res.detected;
       if (res?.overrides) overrides = res.overrides;
       if (res?.aurga_hub) aurgaHub = res.aurga_hub;
+      if (res?.local_system_update) localUpdate = res.local_system_update;
+      void refreshNasQuick();
       if (!statusBanner && (snap?.status_message || snap?.notice)) {
         statusBanner = snap?.status_message || snap?.notice || '';
       }
@@ -264,6 +356,27 @@
   <span><code>DEV-CLOUD</code> &amp; collaborator sharing ON HOLD</span>
 </article>
 
+{#if localUpdate.performance_governor || localUpdate.present}
+  <article class="workstation-maint-strip">
+    <div class="kvm-pill-row">
+      <span class={`status-badge ${localUpdate.performance_mode ? 'badge-done' : 'badge-progress'}`}>
+        This Workstation{localUpdate.host ? ` (${localUpdate.host})` : ''}: CPU {(localUpdate.performance_governor || 'unknown').toUpperCase()}
+      </span>
+      <span class={`status-badge ${localUpdate.reboot_required ? 'badge-pending' : 'badge-done'}`}>
+        {localUpdate.reboot_required
+          ? `REBOOT NEEDED (${(localUpdate.reboot_reason_packages || []).join(', ') || 'system update'})`
+          : 'DAILY & PRE-REBOOT APT: UP TO DATE'}
+      </span>
+      {#if localUpdate.running_kernel}
+        <span class="status-badge badge-unconfirmed">Kernel: {localUpdate.running_kernel}</span>
+      {/if}
+      {#if localUpdate.last_checked_utc}
+        <span class="status-badge badge-unconfirmed">Checked: {localUpdate.last_checked_utc}</span>
+      {/if}
+    </div>
+  </article>
+{/if}
+
 {#if subTab === 'registry'}
   <section class="fleet-section">
     <article class="fleet-card aurga-featured-card">
@@ -280,7 +393,7 @@
         Universal roaming <strong>AURGA Anywhere KVM</strong> locator + self-hosted <code>aurgatech/webserver</code> Private Cloud
         (<code>:18480</code> LAN / <code>:8448</code> 5G-LTE Tailscale HTTPS), multi-port live stream relay (<code>:36459</code>),
         48 kHz HDMI LPCM stereo + 4-channel USB HID/Multi-Touch/Stylus workbench, and cryptographic SHA-256
-        <code>DEV-ROUTER</code> Update Hub (<code>:18488</code> LAN / <code>:8488</code> 5G-LTE) serving <strong>DEV-APP v2.5.1</strong>,
+        <code>DEV-ROUTER</code> Update Hub (<code>:18488</code> LAN / <code>:8488</code> 5G-LTE) serving <strong>DEV-APP v2.5.2</strong>,
         <strong>DEV-NET Mobile v0.3.2</strong>, <strong>AURGA Viewer</strong>, and Git bundles.
       </p>
       <div class="kvm-pill-row">
@@ -333,6 +446,93 @@
         </button>
         <button type="button" class="secondary-btn" onclick={probeAurgaHub} disabled={loading}>
           {loading ? 'Probing…' : 'Probe Live Hub Status'}
+        </button>
+      </div>
+    </article>
+
+    <article class="fleet-card aurga-featured-card" style="margin-top: 0.9rem;">
+      <div class="card-top">
+        <div>
+          <span class="cat-tag">2.5GbE SMB3 / NFSv4.2 · 256 GB NVMe Turbo Buffer &rarr; 1 TB SATA-III SSD · 16 GB RAM Accel</span>
+          <h2>DEV-NAS 24/7 NVMe-Buffered Media &amp; Download Center</h2>
+        </div>
+        <span class={`status-badge ${nasSnap.system_tuning?.auto_upgrade?.reboot_required ? 'badge-pending' : nasSnap.bridge_online ? 'badge-done' : 'badge-progress'}`}>
+          {#if nasSnap.system_tuning?.auto_upgrade?.reboot_required}
+            DEV-NAS: REBOOT NEEDED
+          {:else if nasSnap.bridge_online}
+            ONLINE · {nasSnap.services?.online_count ?? 12}/{nasSnap.services?.total_count ?? 12} SERVICES · UP TO DATE
+          {:else}
+            READY (:18445)
+          {/if}
+        </span>
+      </div>
+      <p class="desc">
+        Always-on <strong>2.5GbE</strong> media &amp; large-file download vault with <strong>CPU Performance Mode</strong>,
+        <strong>16 GB RAM</strong> acceleration (<code>zram lz4</code> + 4 GiB <code>/mnt/ram-transcodes</code> tmpfs),
+        <strong>256 GB PCIe NVMe Turbo Buffer &rarr; 1 TB SSD sequential offloader</strong> (35 GiB safety valve), and
+        daily + pre-reboot <code>apt upgrade</code> notifications.
+      </p>
+      {#if nasSnap.bridge_online}
+        <div class="kvm-pill-row">
+          <span class="status-badge badge-done">
+            Perf: {(nasSnap.system_tuning?.governor || 'performance').toUpperCase()} · {nasSnap.system_tuning?.nic_speed || '2500Mb/s'} EEE={nasSnap.system_tuning?.nic_eee || 'off'} · {(nasSnap.system_tuning?.tcp_congestion || 'bbr').toUpperCase()}
+          </span>
+          <span class="status-badge badge-done">
+            NVMe Buffer: {nasSnap.nvme_turbo_buffer?.buffer_free_gb ?? 0} GiB free · Offload: {nasSnap.nvme_turbo_buffer?.last_offload_mbps ? `${nasSnap.nvme_turbo_buffer.last_offload_mbps} MB/s` : 'Armed'}
+          </span>
+          <span class="status-badge badge-done">
+            RAM Cache: {nasSnap.system_tuning?.ram_accel?.cached_gb ?? 0} GiB · zram {nasSnap.system_tuning?.ram_accel?.zram_algo || 'lz4'} · 1 TB Vault: {nasSnap.vault_folders?.vault_free_gb ?? 0} GiB free
+          </span>
+          {#each ['Photos', 'Videos (Recorded)', 'Movies', 'Shows', 'Downloads'] as vf}
+            {#if nasSnap.vault_folders?.folders?.[vf]}
+              <span class="status-badge badge-progress">
+                {vf}: {nasSnap.vault_folders.folders[vf].files_count ?? 0} ({nasSnap.vault_folders.folders[vf].human_size || '0 B'})
+              </span>
+            {/if}
+          {/each}
+        </div>
+      {/if}
+      <div class="quick-dl-bar">
+        <select bind:value={quickDownloadCategory} aria-label="DEV-NAS destination folder">
+          <option value="Chrome-Large-Files">Downloads / Chrome-Large-Files</option>
+          <option value="ISOs-and-OS-Images">Downloads / ISOs-and-OS-Images</option>
+          <option value="AI-Models-GGUF">Downloads / AI-Models-GGUF</option>
+          <option value="Movies">Movies</option>
+          <option value="Shows">Shows</option>
+          <option value="Videos (Recorded)">Videos (Recorded)</option>
+          <option value="Photos">Photos</option>
+        </select>
+        <input
+          type="text"
+          bind:value={quickDownloadUrl}
+          placeholder="Paste large HTTP/HTTPS/FTP URL or magnet:?xt=... straight to DEV-NAS NVMe Turbo Buffer"
+          aria-label="URL or magnet link for DEV-NAS NVMe Turbo Buffer"
+        />
+        <button type="button" class="primary-btn" onclick={queueQuickNasDownload} disabled={loading}>
+          Send to NVMe Buffer
+        </button>
+      </div>
+      <div class="card-actions">
+        <button type="button" class="primary-btn" onclick={() => launchApp('dev_nas_jellyfin')}>
+          Jellyfin
+        </button>
+        <button type="button" class="primary-btn" onclick={() => launchApp('dev_nas_nextcloud')}>
+          Nextcloud
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_nas_ariang')}>
+          AriaNg
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_nas_qbittorrent')}>
+          qBittorrent
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_nas_filebrowser')}>
+          FileBrowser
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_nas_shared_folders')}>
+          Open 2.5G Shared Folders
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => (subTab = 'devnas')}>
+          Full DEV-NAS Panel
         </button>
       </div>
     </article>
@@ -541,7 +741,36 @@
     background: rgba(242, 184, 75, 0.08);
     font-size: 0.86rem;
     line-height: 1.5;
+    margin-bottom: 0.75rem;
+  }
+  .workstation-maint-strip {
+    padding: 0.55rem 0.85rem;
+    border-radius: 10px;
+    border: 1px solid rgba(75, 214, 194, 0.38);
+    background: rgba(18, 36, 48, 0.6);
     margin-bottom: 1.1rem;
+  }
+  .quick-dl-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0.25rem 0;
+  }
+  .quick-dl-bar select {
+    padding: 0.42rem 0.6rem;
+    border-radius: 8px;
+    border: 1px solid rgba(75, 214, 194, 0.45);
+    background: rgba(10, 18, 28, 0.92);
+    color: inherit;
+    font-weight: 600;
+  }
+  .quick-dl-bar input {
+    flex: 1 1 240px;
+    padding: 0.42rem 0.7rem;
+    border-radius: 8px;
+    border: 1px solid rgba(125, 148, 178, 0.35);
+    background: rgba(10, 15, 24, 0.82);
+    color: inherit;
   }
   .fleet-section {
     margin-bottom: 1.5rem;

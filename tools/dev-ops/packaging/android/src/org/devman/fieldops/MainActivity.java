@@ -111,6 +111,13 @@ public class MainActivity extends Activity {
     private EditText entryOllamaUrl;
     private EditText entryNasUrl;
     private EditText entryNasDownloadUrl;
+    private Spinner spinnerNasCategory;
+    private LinearLayout badgeNasServicesBox;
+    private LinearLayout badgeNasPerfBox;
+    private LinearLayout badgeNasRebootBox;
+    private TextView lblNasServicesState;
+    private TextView lblNasPerfState;
+    private TextView lblNasRebootState;
     private TextView lblNasSummary;
     private EditText entryAiPrompt;
     private Spinner spinnerAiModel;
@@ -119,6 +126,7 @@ public class MainActivity extends Activity {
     private String activeOllamaInfo = "";
     private String activeNasSummary = "";
     private String resolvedNasNextcloudUrl = "";
+    private String activeNasResolvedBase = "";
 
     private static final int REQ_ALLOW_INSTALL_PACKAGES = 2501;
     private JSONObject bundledFleetDefaults = new JSONObject();
@@ -453,7 +461,7 @@ public class MainActivity extends Activity {
         if (manual || snap.remoteBridgeActive || (activeOllamaInfo != null && !activeOllamaInfo.isEmpty())
                 || (activeNasSummary != null && activeNasSummary.startsWith("ONLINE"))) {
             StringBuilder summary = new StringBuilder();
-            summary.append("DEV-APP v2.5.1 Live Link Status\n");
+            summary.append("DEV-APP v" + installedVersionName() + " Live Link Status\n");
             if (snap.remoteBridgeActive) {
                 summary.append("• DEV-NODE Bridge: ONLINE (" + snap.remoteBridgeUrl + ") — " + snap.remoteOnlineCount + "/8 radios live\n");
                 if (snap.remoteRouterSummary != null && !snap.remoteRouterSummary.isEmpty()) {
@@ -1081,12 +1089,30 @@ public class MainActivity extends Activity {
 
     private View buildTab6DevNas() {
         LinearLayout box = makePanel();
-        box.addView(makeText("DEV-NAS Stream, Files, Aria2 Downloads & OpenWrt DEV-ROUTER", 12.5f, Color.rgb(125, 243, 218), true));
+        box.addView(makeText("DEV-NAS 24/7 NVMe-Buffered Media & Download Center", 12.6f, Color.rgb(125, 243, 218), true));
+
+        LinearLayout nasBadgeRow = new LinearLayout(this);
+        nasBadgeRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams bglp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bglp.setMargins(0, dp(3), 0, dp(4));
+
+        badgeNasServicesBox = makeBadgePill("DEV-NAS Services", "CHECKING...");
+        lblNasServicesState = (TextView) badgeNasServicesBox.getChildAt(1);
+        nasBadgeRow.addView(badgeNasServicesBox, weight1());
+
+        badgeNasPerfBox = makeBadgePill("Perf & 2.5GbE", "CHECKING...");
+        lblNasPerfState = (TextView) badgeNasPerfBox.getChildAt(1);
+        nasBadgeRow.addView(badgeNasPerfBox, weight1());
+
+        badgeNasRebootBox = makeBadgePill("Auto-Upgrade", "CHECKING...");
+        lblNasRebootState = (TextView) badgeNasRebootBox.getChildAt(1);
+        nasBadgeRow.addView(badgeNasRebootBox, weight1());
+        box.addView(nasBadgeRow, bglp);
 
         LinearLayout nasUrlRow = new LinearLayout(this);
         nasUrlRow.setGravity(Gravity.CENTER_VERTICAL);
         nasUrlRow.addView(makeText("DEV-NAS: ", 11f, Color.rgb(125, 243, 218), true));
-        entryNasUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_NAS_URL, "dev_nas_bridge_url", EndpointSettings.DEFAULT_NAS_URL), "http://<tailscale-or-lan-ip>:18445");
+        entryNasUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_NAS_URL, "dev_nas_bridge_url", EndpointSettings.DEFAULT_NAS_URL), "http://<lan-or-tailscale>:18445");
         watchEndpointField(entryNasUrl);
         nasUrlRow.addView(entryNasUrl, weight1());
         Button bRefreshNas = makeButton("⟳ Check NAS", true);
@@ -1094,7 +1120,7 @@ public class MainActivity extends Activity {
         nasUrlRow.addView(bRefreshNas);
         box.addView(nasUrlRow);
 
-        lblNasSummary = makeText("Tap 'Check NAS' or enter DEV-NAS :18445 URL for live storage, service & DEV-ROUTER telemetry.", 10.5f, Color.rgb(218, 234, 250), false);
+        lblNasSummary = makeText("Tap 'Check NAS' for live 12/12 service health, Performance Mode, Reboot Needed status, 256 GB NVMe Turbo Buffer & 1 TB SSD Vault telemetry.", 10.4f, Color.rgb(218, 234, 250), false);
         lblNasSummary.setTypeface(Typeface.MONOSPACE);
         lblNasSummary.setPadding(dp(8), dp(6), dp(8), dp(6));
         lblNasSummary.setBackground(roundedBox(Color.rgb(11, 16, 24), Color.rgb(38, 55, 75), 6));
@@ -1102,39 +1128,72 @@ public class MainActivity extends Activity {
         slp.setMargins(0, dp(4), 0, dp(5));
         box.addView(lblNasSummary, slp);
 
+        LinearLayout catRow = new LinearLayout(this);
+        catRow.setGravity(Gravity.CENTER_VERTICAL);
+        catRow.addView(makeText("Target Folder: ", 10.6f, Color.rgb(162, 188, 220), true));
+        spinnerNasCategory = new Spinner(this);
+        spinnerNasCategory.setBackground(roundedBox(Color.rgb(14, 22, 33), Color.rgb(45, 64, 87), 7));
+        spinnerNasCategory.setPadding(dp(8), dp(2), dp(8), dp(2));
+        ArrayAdapter<String> catAdapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, EndpointSettings.NAS_DOWNLOAD_CATEGORIES) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(position, convertView, parent);
+                tv.setTextColor(Color.rgb(235, 243, 252));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                tv.setSingleLine(true);
+                tv.setPadding(dp(4), dp(4), dp(4), dp(4));
+                return tv;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getDropDownView(position, convertView, parent);
+                tv.setBackgroundColor(Color.rgb(14, 22, 33));
+                tv.setTextColor(Color.rgb(235, 243, 252));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
+                tv.setTypeface(Typeface.MONOSPACE);
+                tv.setPadding(dp(12), dp(8), dp(12), dp(8));
+                return tv;
+            }
+        };
+        spinnerNasCategory.setAdapter(catAdapter);
+        catRow.addView(spinnerNasCategory, weight1());
+        box.addView(catRow);
+
         LinearLayout dlRow = new LinearLayout(this);
         dlRow.setGravity(Gravity.CENTER_VERTICAL);
-        dlRow.addView(makeText("Aria2: ", 10.8f, Color.rgb(220, 232, 247), true));
+        dlRow.addView(makeText("NVMe Queue: ", 10.6f, Color.rgb(220, 232, 247), true));
         entryNasDownloadUrl = makeEdit("", "https://example.org/file.iso or magnet:?xt=...");
         dlRow.addView(entryNasDownloadUrl, weight1());
-        Button bQueueDl = makeButton("⬇ Send to NAS", true);
+        Button bQueueDl = makeButton("⬇ NVMe Buffer", true);
         bQueueDl.setOnClickListener(v -> queueDevNasDownload());
         dlRow.addView(bQueueDl);
         box.addView(dlRow);
 
         LinearLayout launchRow1 = new LinearLayout(this);
         Button bJellyfin = makeButton("🎬 Open Jellyfin", true);
-        bJellyfin.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(getNasBaseUrl(), 8096, ""), "Jellyfin Media Server"));
+        bJellyfin.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(effectiveNasBaseUrl(), 8096, ""), "Jellyfin Media Server"));
         launchRow1.addView(bJellyfin, weight1());
 
         Button bNextcloud = makeButton("☁️ Open Nextcloud", true);
         bNextcloud.setOnClickListener(v -> {
             String target = (resolvedNasNextcloudUrl != null && !resolvedNasNextcloudUrl.isEmpty())
                     ? resolvedNasNextcloudUrl
-                    : EndpointSettings.serviceUrl(getNasBaseUrl(), 8444, "");
+                    : EndpointSettings.serviceUrl(effectiveNasBaseUrl(), 8444, "");
             openExternalNasUrl(target, "DEV-NAS Nextcloud");
         });
         launchRow1.addView(bNextcloud, weight1());
         box.addView(launchRow1);
 
         LinearLayout launchRow2 = new LinearLayout(this);
-        Button bFileBrowser = makeButton("📁 FileBrowser (:8088)", false);
-        bFileBrowser.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(getNasBaseUrl(), 8088, ""), "DEV-NAS FileBrowser"));
-        launchRow2.addView(bFileBrowser, weight1());
-
         Button bAriaNg = makeButton("⬇ AriaNg (:6880)", false);
-        bAriaNg.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(getNasBaseUrl(), 6880, ""), "DEV-NAS AriaNg"));
+        bAriaNg.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(effectiveNasBaseUrl(), 6880, ""), "DEV-NAS AriaNg"));
         launchRow2.addView(bAriaNg, weight1());
+
+        Button bFileBrowser = makeButton("📁 FileBrowser (:8088)", false);
+        bFileBrowser.setOnClickListener(v -> openExternalNasUrl(EndpointSettings.serviceUrl(effectiveNasBaseUrl(), 8088, ""), "DEV-NAS FileBrowser"));
+        launchRow2.addView(bFileBrowser, weight1());
         box.addView(launchRow2);
 
         return box;
@@ -1353,16 +1412,16 @@ public class MainActivity extends Activity {
             }
             return pi.versionCode;
         } catch (Exception e) {
-            return 251;
+            return 252;
         }
     }
 
     private String installedVersionName() {
         try {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pi.versionName != null ? pi.versionName : "2.5.1";
+            return pi.versionName != null ? pi.versionName : "2.5.2";
         } catch (Exception e) {
-            return "2.5.1";
+            return "2.5.2";
         }
     }
 
@@ -1591,6 +1650,32 @@ public class MainActivity extends Activity {
         return savedEndpoint(EndpointSettings.KEY_NAS_URL, EndpointSettings.DEFAULT_NAS_URL);
     }
 
+    private String effectiveNasBaseUrl() {
+        if (activeNasResolvedBase != null && !activeNasResolvedBase.isEmpty()) {
+            return activeNasResolvedBase;
+        }
+        return getNasBaseUrl();
+    }
+
+    private List<String> candidateNasBases(String preferredFirst) {
+        boolean preferCellular = !isOnWifiLanTransport();
+        String lan = bundledDefault("dev_nas_lan_url", "");
+        String lte = bundledDefault("dev_nas_lte_url", "");
+        String tsHttp = bundledDefault("dev_nas_ts_http_url", "");
+        return EndpointSettings.orderedNasBases(preferredFirst, lan, lte, tsHttp, preferCellular);
+    }
+
+    private void styleAlertPill(LinearLayout box, TextView stateView, boolean alert, boolean online, String label) {
+        if (box == null || stateView == null) return;
+        if (alert) {
+            box.setBackground(roundedBox(Color.rgb(66, 44, 14), Color.rgb(232, 168, 56), 8));
+            stateView.setText(label);
+            stateView.setTextColor(Color.rgb(255, 216, 118));
+        } else {
+            styleBadgePill(box, stateView, online, label);
+        }
+    }
+
     private void openExternalNasUrl(String url, String label) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
@@ -1601,47 +1686,12 @@ public class MainActivity extends Activity {
     }
 
     private String probeDevNasQuick(String baseUrl) {
-        try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(baseUrl + "/health").openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(2200);
-            conn.setReadTimeout(3500);
-            StringBuilder sb = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
-                String ln;
-                while ((ln = br.readLine()) != null) sb.append(ln);
-            } finally {
-                conn.disconnect();
-            }
-            JSONObject h = new JSONObject(sb.toString());
-            if (!h.optBoolean("ok", false)) return "";
-            String tsDns = h.optString("tailscale_dns", "");
-            if (!tsDns.isEmpty()) {
-                resolvedNasNextcloudUrl = "https://" + tsDns;
-            }
-            return String.format(Locale.US,
-                    "ONLINE (%s) · Vault %.1f/%.1f GiB free · Services %d/%d DONE\nRouter: %s & %s",
-                    baseUrl,
-                    h.optDouble("vault_free_gb", 0.0),
-                    h.optDouble("vault_total_gb", 0.0),
-                    h.optInt("services_online", 0),
-                    h.optInt("services_total", 12),
-                    h.optString("router_ssid_2g", "2.4GHz"),
-                    h.optString("router_ssid_5g", "5GHz"));
-        } catch (Exception ignored) {
-            return "";
-        }
-    }
-
-    private void refreshDevNasFull() {
-        final String base = getNasBaseUrl();
-        setActivity("Querying DEV-NAS bridge (" + base + "/all)...");
-        bg.execute(() -> {
+        for (String cand : candidateNasBases(baseUrl)) {
             try {
-                HttpURLConnection conn = (HttpURLConnection) new URL(base + "/all").openConnection();
+                HttpURLConnection conn = (HttpURLConnection) new URL(cand + "/health").openConnection();
                 conn.setRequestMethod("GET");
-                conn.setConnectTimeout(4000);
-                conn.setReadTimeout(7000);
+                conn.setConnectTimeout(2200);
+                conn.setReadTimeout(3500);
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                     String ln;
@@ -1649,69 +1699,176 @@ public class MainActivity extends Activity {
                 } finally {
                     conn.disconnect();
                 }
-                JSONObject all = new JSONObject(sb.toString());
-                JSONObject st = all.optJSONObject("storage");
-                JSONObject vault = st != null ? st.optJSONObject("vault") : null;
-                JSONObject nvme = st != null ? st.optJSONObject("internal") : null;
-                JSONObject sv = all.optJSONObject("services");
-                JSONObject dl = all.optJSONObject("downloads");
-                JSONObject rt = all.optJSONObject("router");
-                JSONObject sh = all.optJSONObject("shares");
-                if (sh != null && sh.optJSONObject("links") != null) {
-                    String nc = sh.optJSONObject("links").optString("nextcloud", "");
-                    if (!nc.isEmpty()) resolvedNasNextcloudUrl = nc;
+                JSONObject h = new JSONObject(sb.toString());
+                if (!h.optBoolean("ok", false)) continue;
+                activeNasResolvedBase = cand;
+                String tsDns = h.optString("tailscale_dns", "");
+                if (!tsDns.isEmpty()) {
+                    resolvedNasNextcloudUrl = "https://" + tsDns;
                 }
-
-                StringBuilder card = new StringBuilder();
-                card.append("ONLINE · ").append(base).append("\n");
-                if (vault != null) {
-                    card.append(String.format(Locale.US, "Vault (/srv/dev-nas): %.1f GiB free / %.1f GiB (%.1f%%)\n",
-                            vault.optDouble("free_gb", 0), vault.optDouble("total_gb", 0), vault.optDouble("percent", 0)));
-                }
-                if (nvme != null) {
-                    card.append(String.format(Locale.US, "Internal NVMe (/):    %.1f GiB free / %.1f GiB (%.1f%%)\n",
-                            nvme.optDouble("free_gb", 0), nvme.optDouble("total_gb", 0), nvme.optDouble("percent", 0)));
-                }
-                if (sv != null) {
-                    card.append("Services: ").append(sv.optInt("online_count", 0)).append("/")
-                        .append(sv.optInt("total_count", 12)).append(" DONE · Iris Xe VA-API: ")
-                        .append(sv.optBoolean("vaapi_render_node", false) ? "YES" : "NO").append("\n");
-                }
-                if (dl != null) {
-                    card.append("Aria2 Queue: ").append(dl.optInt("num_active", 0)).append(" active · ")
-                        .append(dl.optInt("num_waiting", 0)).append(" waiting · ")
-                        .append(dl.optInt("num_stopped", 0)).append(" recent\n");
-                }
-                if (rt != null && rt.optBoolean("reachable", false)) {
-                    JSONObject w2 = rt.optJSONObject("wifi_2g");
-                    JSONObject w5 = rt.optJSONObject("wifi_5g");
-                    JSONObject wan = rt.optJSONObject("wan");
-                    JSONObject wwan = rt.optJSONObject("wwan");
-                    String wanLbl = wan != null ? wan.optString("status_label", "Ready for Spectrum Router") : "Ready for Spectrum Router";
-                    String repLbl = wwan != null ? wwan.optString("status_label", "Active") : "Active";
-                    card.append("DEV-ROUTER (").append(rt.optString("model", "GL-AXT1800")).append("):\n")
-                        .append("• Wi-Fi Repeater: ").append(repLbl).append("\n")
-                        .append("• Ethernet (WAN Port): ").append(wanLbl).append("\n")
-                        .append("• Local Wi-Fi: ")
-                        .append(w5 != null ? w5.optString("title", "DEV-ROUTER-5ghz (Fast Wi-Fi 6)") : "DEV-ROUTER-5ghz")
-                        .append(" + ")
-                        .append(w2 != null ? w2.optString("title", "DEV-ROUTER-2.4ghz (Long-Range Wi-Fi)") : "DEV-ROUTER-2.4ghz");
-                }
-
-                final String summaryText = card.toString().trim();
+                JSONObject st = h.optJSONObject("system_tuning");
+                JSONObject up = st != null ? st.optJSONObject("auto_upgrade") : null;
+                JSONObject nb = h.optJSONObject("nvme_turbo_buffer");
+                final boolean rebootReq = up != null && up.optBoolean("reboot_required", false);
+                final int svcOn = h.optInt("services_online", 0);
+                final int svcTot = h.optInt("services_total", 12);
+                final String gov = st != null ? st.optString("governor", "performance").toUpperCase(Locale.US) : "PERFORMANCE";
                 ui.post(() -> {
-                    activeNasSummary = summaryText;
-                    if (lblNasSummary != null) lblNasSummary.setText(summaryText);
-                    setConsole("# DEV-NAS Vault & Router Telemetry\n" + summaryText);
-                    setActivity("DEV-NAS telemetry updated (" + base + ").");
+                    styleBadgePill(badgeNasServicesBox, lblNasServicesState, svcOn > 0, svcOn + "/" + svcTot + " ONLINE");
+                    styleBadgePill(badgeNasPerfBox, lblNasPerfState, true, gov + " · 2.5G BBR");
+                    styleAlertPill(badgeNasRebootBox, lblNasRebootState, rebootReq, true, rebootReq ? "REBOOT NEEDED" : "UP TO DATE");
                 });
-            } catch (Exception e) {
-                final String err = "DEV-NAS unreachable at " + base + ": " + e.getMessage();
-                ui.post(() -> {
-                    if (lblNasSummary != null) lblNasSummary.setText(err);
-                    setActivity(err);
-                });
+                return String.format(Locale.US,
+                        "ONLINE (%s) · %d/%d DONE · %s · %s\nNVMe Buffer %.1f GiB free · 1 TB Vault %.1f/%.1f GiB free",
+                        cand,
+                        svcOn,
+                        svcTot,
+                        gov,
+                        rebootReq ? "REBOOT NEEDED" : "UP TO DATE",
+                        nb != null ? nb.optDouble("buffer_free_gb", 0.0) : 0.0,
+                        h.optDouble("vault_free_gb", 0.0),
+                        h.optDouble("vault_total_gb", 0.0));
+            } catch (Exception ignored) {
             }
+        }
+        return "";
+    }
+
+    private void refreshDevNasFull() {
+        final String configured = getNasBaseUrl();
+        final List<String> candidates = candidateNasBases(configured);
+        setActivity("Querying DEV-NAS bridge (" + candidates.get(0) + "/all)...");
+        bg.execute(() -> {
+            Exception lastErr = null;
+            for (String base : candidates) {
+                try {
+                    HttpURLConnection conn = (HttpURLConnection) new URL(base + "/all").openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(3500);
+                    conn.setReadTimeout(7000);
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
+                        String ln;
+                        while ((ln = br.readLine()) != null) sb.append(ln);
+                    } finally {
+                        conn.disconnect();
+                    }
+                    JSONObject all = new JSONObject(sb.toString());
+                    activeNasResolvedBase = base;
+                    JSONObject st = all.optJSONObject("storage");
+                    JSONObject vault = st != null ? st.optJSONObject("vault") : null;
+                    JSONObject nvme = st != null ? st.optJSONObject("internal") : null;
+                    JSONObject sv = all.optJSONObject("services");
+                    JSONObject dl = all.optJSONObject("downloads");
+                    JSONObject dc = all.optJSONObject("download_center");
+                    JSONObject sys = all.optJSONObject("system_tuning");
+                    JSONObject ram = sys != null ? sys.optJSONObject("ram_accel") : null;
+                    JSONObject up = sys != null ? sys.optJSONObject("auto_upgrade") : null;
+                    JSONObject nb = all.optJSONObject("nvme_turbo_buffer");
+                    JSONObject vf = all.optJSONObject("vault_folders");
+                    JSONObject rt = all.optJSONObject("router");
+                    JSONObject sh = all.optJSONObject("shares");
+                    if (sh != null && sh.optJSONObject("links") != null) {
+                        String nc = sh.optJSONObject("links").optString("nextcloud", "");
+                        if (!nc.isEmpty()) resolvedNasNextcloudUrl = nc;
+                    }
+
+                    final int svcOn = sv != null ? sv.optInt("online_count", 0) : 12;
+                    final int svcTot = sv != null ? sv.optInt("total_count", 12) : 12;
+                    final String gov = sys != null ? sys.optString("governor", "performance").toUpperCase(Locale.US) : "PERFORMANCE";
+                    final boolean rebootReq = up != null && up.optBoolean("reboot_required", false);
+
+                    String transportLabel = isOnWifiLanTransport() ? "Wi-Fi / LAN" : "5G / LTE Tailscale";
+                    StringBuilder card = new StringBuilder();
+                    card.append("ONLINE · ").append(base).append(" [").append(transportLabel).append("]\n");
+                    card.append("Services: ").append(svcOn).append("/").append(svcTot)
+                        .append(" DONE · Iris Xe VA-API: ")
+                        .append(sv != null && sv.optBoolean("vaapi_render_node", false) ? "YES" : "NO").append("\n");
+
+                    if (sys != null) {
+                        card.append("Perf Mode: CPU ").append(gov)
+                            .append(" · SATA ").append(sys.optString("sata_lpm", "max_performance"))
+                            .append(" · ").append(sys.optString("nic_speed", "2500Mb/s"))
+                            .append(" EEE=").append(sys.optString("nic_eee", "off"))
+                            .append(" ").append(sys.optString("tcp_congestion", "bbr").toUpperCase(Locale.US)).append("\n");
+                    }
+                    if (ram != null) {
+                        card.append(String.format(Locale.US,
+                                "16GB RAM Accel: Cache %.1f GiB · zram %s (%.1f GiB) · Transcode %.1f GiB free\n",
+                                ram.optDouble("cached_gb", 0),
+                                ram.optString("zram_algo", "lz4"),
+                                ram.optDouble("zram_size_gb", 0),
+                                ram.optDouble("ram_transcode_free_gb", 4.0)));
+                    }
+                    if (up != null) {
+                        card.append("Auto-Upgrade: ")
+                            .append(rebootReq ? "⚠ REBOOT NEEDED" : "UP TO DATE")
+                            .append(" (Daily=").append(up.optBoolean("daily_timer_active", true) ? "ON" : "OFF")
+                            .append(", PreReboot=").append(up.optBoolean("pre_reboot_hook_active", true) ? "ON" : "OFF")
+                            .append(", Kernel ").append(up.optString("running_kernel", "7.0")).append(")\n");
+                    }
+                    if (nb != null) {
+                        double lastMbps = nb.optDouble("last_offload_mbps", 0.0);
+                        card.append(String.format(Locale.US,
+                                "NVMe Turbo Buffer: %.1f GiB free [%s] · Offload %s\n",
+                                nb.optDouble("buffer_free_gb", 0),
+                                nb.optString("safety_valve_state", "NVME_TURBO_ACTIVE"),
+                                lastMbps > 0 ? String.format(Locale.US, "%.1f MB/s", lastMbps) : "Armed"));
+                    } else if (nvme != null) {
+                        card.append(String.format(Locale.US, "Internal NVMe (/): %.1f GiB free / %.1f GiB\n",
+                                nvme.optDouble("free_gb", 0), nvme.optDouble("total_gb", 0)));
+                    }
+                    if (vault != null) {
+                        card.append(String.format(Locale.US, "1 TB SSD Vault:    %.1f GiB free / %.1f GiB (%.1f%%)\n",
+                                vault.optDouble("free_gb", 0), vault.optDouble("total_gb", 0), vault.optDouble("percent", 0)));
+                    }
+                    if (vf != null && vf.optJSONObject("folders") != null) {
+                        JSONObject folders = vf.optJSONObject("folders");
+                        String[] names = new String[]{"Photos", "Videos (Recorded)", "Movies", "Shows", "Downloads"};
+                        StringBuilder fLine = new StringBuilder("5 Vault Folders: ");
+                        for (int i = 0; i < names.length; i++) {
+                            JSONObject fe = folders.optJSONObject(names[i]);
+                            if (i > 0) fLine.append(" · ");
+                            fLine.append(names[i]).append("=").append(fe != null ? fe.optInt("files_count", 0) : 0);
+                        }
+                        card.append(fLine).append("\n");
+                    }
+                    if (dl != null) {
+                        String spd = dc != null ? dc.optString("download_speed_human", "0 B/s") : "0 B/s";
+                        card.append("Download Speed: ").append(spd)
+                            .append(" · Active ").append(dl.optInt("num_active", 0))
+                            .append(" · Waiting ").append(dl.optInt("num_waiting", 0))
+                            .append(" · Recent ").append(dl.optInt("num_stopped", 0)).append("\n");
+                    }
+                    if (rt != null && rt.optBoolean("reachable", false)) {
+                        JSONObject wan = rt.optJSONObject("wan");
+                        String wanLbl = wan != null ? wan.optString("status_label", "Ready") : "Ready";
+                        card.append("DEV-ROUTER (").append(rt.optString("model", "GL-AXT1800")).append("): ").append(wanLbl);
+                    }
+
+                    final String summaryText = card.toString().trim();
+                    final String fBase = base;
+                    ui.post(() -> {
+                        activeNasSummary = summaryText;
+                        styleBadgePill(badgeNasServicesBox, lblNasServicesState, svcOn > 0, svcOn + "/" + svcTot + " ONLINE");
+                        styleBadgePill(badgeNasPerfBox, lblNasPerfState, true, gov + " · 2.5G BBR");
+                        styleAlertPill(badgeNasRebootBox, lblNasRebootState, rebootReq, true, rebootReq ? "REBOOT NEEDED" : "UP TO DATE");
+                        if (lblNasSummary != null) lblNasSummary.setText(summaryText);
+                        setConsole("# DEV-NAS 24/7 NVMe-Buffered Media & Download Center\n" + summaryText);
+                        setActivity("DEV-NAS v2.0 telemetry updated (" + fBase + ").");
+                    });
+                    return;
+                } catch (Exception e) {
+                    lastErr = e;
+                }
+            }
+            final String err = "DEV-NAS unreachable (" + candidates.get(0) + "): "
+                    + (lastErr != null ? lastErr.getMessage() : "timeout");
+            ui.post(() -> {
+                styleBadgePill(badgeNasServicesBox, lblNasServicesState, false, "OFFLINE");
+                if (lblNasSummary != null) lblNasSummary.setText(err);
+                setActivity(err);
+            });
         });
     }
 
@@ -1721,42 +1878,54 @@ public class MainActivity extends Activity {
             setActivity("Paste an HTTP, HTTPS, FTP, or magnet URL first.");
             return;
         }
-        final String base = getNasBaseUrl();
-        setActivity("Sending download link to DEV-NAS Aria2 (" + base + ")...");
+        final String selectedCat = (spinnerNasCategory != null && spinnerNasCategory.getSelectedItem() != null)
+                ? EndpointSettings.normalizeNasCategory(spinnerNasCategory.getSelectedItem().toString())
+                : EndpointSettings.NAS_DOWNLOAD_CATEGORIES[0];
+        final List<String> candidates = candidateNasBases(effectiveNasBaseUrl());
+        setActivity("Queuing download into DEV-NAS NVMe Turbo Buffer (" + selectedCat + ")...");
         bg.execute(() -> {
-            try {
-                JSONObject reqBody = new JSONObject();
-                reqBody.put("url", dlUrl);
-                HttpURLConnection conn = (HttpURLConnection) new URL(base + "/downloads").openConnection();
-                conn.setRequestMethod("POST");
-                conn.setConnectTimeout(4500);
-                conn.setReadTimeout(8000);
-                conn.setDoOutput(true);
-                conn.setRequestProperty("Content-Type", "application/json");
-                try (OutputStream os = conn.getOutputStream()) {
-                    os.write(reqBody.toString().getBytes(StandardCharsets.UTF_8));
+            Exception lastErr = null;
+            for (String base : candidates) {
+                try {
+                    JSONObject reqBody = new JSONObject();
+                    reqBody.put("url", dlUrl);
+                    reqBody.put("category", selectedCat);
+                    HttpURLConnection conn = (HttpURLConnection) new URL(base + "/api/downloads/enqueue").openConnection();
+                    conn.setRequestMethod("POST");
+                    conn.setConnectTimeout(4500);
+                    conn.setReadTimeout(8000);
+                    conn.setDoOutput(true);
+                    conn.setRequestProperty("Content-Type", "application/json");
+                    try (OutputStream os = conn.getOutputStream()) {
+                        os.write(reqBody.toString().getBytes(StandardCharsets.UTF_8));
+                    }
+                    int code = conn.getResponseCode();
+                    BufferedReader br = new BufferedReader(new InputStreamReader(
+                            code >= 400 ? conn.getErrorStream() : conn.getInputStream(), StandardCharsets.UTF_8));
+                    StringBuilder sb = new StringBuilder();
+                    String ln;
+                    while ((ln = br.readLine()) != null) sb.append(ln);
+                    br.close();
+                    conn.disconnect();
+                    JSONObject res = new JSONObject(sb.toString());
+                    activeNasResolvedBase = base;
+                    final boolean ok = res.optBoolean("ok", false);
+                    final String msg = ok
+                            ? res.optString("message", "Queued into DEV-NAS NVMe Turbo Buffer -> " + selectedCat)
+                            : ("DEV-NAS error: " + res.optString("error", "Rejected"));
+                    ui.post(() -> {
+                        if (ok && entryNasDownloadUrl != null) entryNasDownloadUrl.setText("");
+                        setConsole("# DEV-NAS NVMe Turbo Buffer Downloader\n" + msg + "\nFolder: " + selectedCat + "\nURL: " + dlUrl);
+                        setActivity(msg);
+                        if (ok) refreshDevNasFull();
+                    });
+                    return;
+                } catch (Exception e) {
+                    lastErr = e;
                 }
-                int code = conn.getResponseCode();
-                BufferedReader br = new BufferedReader(new InputStreamReader(
-                        code >= 400 ? conn.getErrorStream() : conn.getInputStream(), StandardCharsets.UTF_8));
-                StringBuilder sb = new StringBuilder();
-                String ln;
-                while ((ln = br.readLine()) != null) sb.append(ln);
-                br.close();
-                conn.disconnect();
-                JSONObject res = new JSONObject(sb.toString());
-                final boolean ok = res.optBoolean("ok", false);
-                final String msg = ok ? res.optString("message", "Queued download on DEV-NAS Aria2.")
-                        : ("Aria2 error: " + res.optString("error", "Rejected"));
-                ui.post(() -> {
-                    if (ok && entryNasDownloadUrl != null) entryNasDownloadUrl.setText("");
-                    setConsole("# DEV-NAS Aria2 Download Manager\n" + msg + "\nURL: " + dlUrl);
-                    setActivity(msg);
-                    if (ok) refreshDevNasFull();
-                });
-            } catch (Exception e) {
-                ui.post(() -> setActivity("Failed sending URL to DEV-NAS: " + e.getMessage()));
             }
+            final String fail = "Failed sending URL to DEV-NAS: " + (lastErr != null ? lastErr.getMessage() : "unreachable");
+            ui.post(() -> setActivity(fail));
         });
     }
 

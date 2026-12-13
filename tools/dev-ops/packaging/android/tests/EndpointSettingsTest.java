@@ -41,6 +41,39 @@ public final class EndpointSettingsTest {
         expect("null falls back",
                 EndpointSettings.clean(null, EndpointSettings.DEFAULT_OLLAMA_URL),
                 EndpointSettings.DEFAULT_OLLAMA_URL);
+        expect("nas category default",
+                EndpointSettings.normalizeNasCategory(null),
+                "Chrome-Large-Files");
+        expect("nas category case insensitive",
+                EndpointSettings.normalizeNasCategory("ai-models-gguf"),
+                "AI-Models-GGUF");
+        expect("nas category recorded videos",
+                EndpointSettings.normalizeNasCategory("Videos (Recorded)"),
+                "Videos (Recorded)");
+        expect("nas category rejects traversal to safe default",
+                EndpointSettings.normalizeNasCategory("../etc/passwd"),
+                "Chrome-Large-Files");
+        java.util.List<String> wifiNas = EndpointSettings.orderedNasBases(
+                "http://dev-nas.lan:18445/",
+                "http://dev-nas.lan:18445",
+                "https://dev-nas.example.invalid:18445/",
+                "http://100.64.0.25:18445/",
+                false);
+        expect("wifi nas prefers configured/lan first",
+                wifiNas.get(0),
+                "http://dev-nas.lan:18445");
+        java.util.List<String> lteNas = EndpointSettings.orderedNasBases(
+                "http://dev-nas.lan:18445/",
+                "http://dev-nas.lan:18445",
+                "https://dev-nas.example.invalid:18445/",
+                "http://100.64.0.25:18445/",
+                true);
+        expect("5g/lte nas prefers tailscale https first",
+                lteNas.get(0),
+                "https://dev-nas.example.invalid:18445");
+        expect("5g/lte nas falls back to tailscale http second",
+                lteNas.get(1),
+                "http://100.64.0.25:18445");
         System.out.println("EndpointSettingsTest: PASS");
     }
 

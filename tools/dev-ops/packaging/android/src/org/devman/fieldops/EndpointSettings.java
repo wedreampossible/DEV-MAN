@@ -1,5 +1,8 @@
 package org.devman.fieldops;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Saved DEV-NODE bridge, Dual-GPU Ollama, DEV-NAS vault, AURGA Private KVM & DEV-ROUTER Update Hub settings. */
 final class EndpointSettings {
     static final String PREFS_NAME = "devops_endpoints";
@@ -26,6 +29,16 @@ final class EndpointSettings {
     static final String DEFAULT_UPDATE_TS_HTTP_URL = "http://dev-node.example.invalid:18488";
     static final String DEFAULT_BROWSER_KVM_LAN_URL = "http://updates.dev-router.lan:18488/kvm";
     static final String DEFAULT_BROWSER_KVM_LTE_URL = "https://dev-node.example.invalid:8488/kvm";
+
+    static final String[] NAS_DOWNLOAD_CATEGORIES = new String[]{
+            "Chrome-Large-Files",
+            "ISOs-and-OS-Images",
+            "AI-Models-GGUF",
+            "Movies",
+            "Shows",
+            "Videos (Recorded)",
+            "Photos"
+    };
 
     private EndpointSettings() {
     }
@@ -116,5 +129,49 @@ final class EndpointSettings {
             return "https://" + host + ":" + port + suffix;
         }
         return "http://" + host + ":" + port + suffix;
+    }
+
+    static String normalizeNasCategory(String raw) {
+        if (raw == null) return NAS_DOWNLOAD_CATEGORIES[0];
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return NAS_DOWNLOAD_CATEGORIES[0];
+        for (String cand : NAS_DOWNLOAD_CATEGORIES) {
+            if (cand.equalsIgnoreCase(trimmed)) {
+                return cand;
+            }
+        }
+        return NAS_DOWNLOAD_CATEGORIES[0];
+    }
+
+    static List<String> orderedNasBases(
+            String configuredUrl,
+            String lanUrl,
+            String lteHttpsUrl,
+            String tsHttpUrl,
+            boolean preferCellular) {
+        List<String> out = new ArrayList<>();
+        if (preferCellular) {
+            addUniqueCleanUrl(out, lteHttpsUrl);
+            addUniqueCleanUrl(out, tsHttpUrl);
+            addUniqueCleanUrl(out, configuredUrl);
+            addUniqueCleanUrl(out, lanUrl);
+        } else {
+            addUniqueCleanUrl(out, configuredUrl);
+            addUniqueCleanUrl(out, lanUrl);
+            addUniqueCleanUrl(out, lteHttpsUrl);
+            addUniqueCleanUrl(out, tsHttpUrl);
+        }
+        if (out.isEmpty()) {
+            out.add(DEFAULT_NAS_URL);
+        }
+        return out;
+    }
+
+    private static void addUniqueCleanUrl(List<String> list, String candidate) {
+        if (candidate == null || candidate.trim().isEmpty()) return;
+        String cleaned = clean(candidate, "");
+        if (!cleaned.isEmpty() && !list.contains(cleaned)) {
+            list.add(cleaned);
+        }
     }
 }
