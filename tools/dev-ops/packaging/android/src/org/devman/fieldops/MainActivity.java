@@ -95,6 +95,8 @@ public class MainActivity extends Activity {
     private TextView lblTopBadges;
     private TextView consoleView;
     private ScrollView consoleScroll;
+    private ScrollView mainPageScroll;
+    private View aiConsoleCard;
 
     private SpectrumViews.FullSpectrumRadarView radarView;
     private SpectrumViews.BandTraceView otgTraceView;
@@ -547,56 +549,66 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true);
         root.setBackgroundColor(Color.rgb(13, 19, 28));
 
-        // 1. Header Bar
+        // 1. Two-Row Full-Width Header Bar (Clean 1-line Toolbar + Full-Width Telemetry Strip)
         LinearLayout hdr = new LinearLayout(this);
-        hdr.setOrientation(LinearLayout.HORIZONTAL);
-        hdr.setGravity(Gravity.CENTER_VERTICAL);
+        hdr.setOrientation(LinearLayout.VERTICAL);
         hdr.setBackgroundColor(Color.rgb(18, 27, 39));
         int p = dp(10);
-        hdr.setPadding(p, dp(8), p, dp(8));
+        hdr.setPadding(p, dp(7), p, dp(7));
 
-        LinearLayout titleCol = new LinearLayout(this);
-        titleCol.setOrientation(LinearLayout.VERTICAL);
-        titleCol.setPadding(0, 0, dp(6), 0);
-        TextView title = makeText("DEV-APP v" + installedVersionName(), 15.0f, Color.rgb(82, 229, 199), true);
+        LinearLayout hdrTop = new LinearLayout(this);
+        hdrTop.setOrientation(LinearLayout.HORIZONTAL);
+        hdrTop.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView title = makeText("DEV-APP v" + installedVersionName(), 15.5f, Color.rgb(82, 229, 199), true);
         title.setSingleLine(true);
-        lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA Anywhere KVM · Dual-GPU AI", 10.0f, Color.rgb(155, 176, 202), false);
-        titleCol.addView(title);
-        titleCol.addView(lblTopBadges);
-        hdr.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        hdrTop.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         LinearLayout.LayoutParams hdrBtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hdrBtnLp.setMargins(dp(2), 0, dp(2), 0);
 
         Button btnKvmJump = makeButton("🖥 KVM", true);
-        btnKvmJump.setMinimumWidth(0);
-        btnKvmJump.setMinWidth(0);
-        btnKvmJump.setPadding(dp(8), dp(6), dp(8), dp(6));
+        btnKvmJump.setPadding(dp(8), dp(5), dp(8), dp(5));
         btnKvmJump.setOnClickListener(v -> {
             selectTab(7);
             refreshAurgaAndUpdaterStatus(true);
         });
-        hdr.addView(btnKvmJump, hdrBtnLp);
+        hdrTop.addView(btnKvmJump, hdrBtnLp);
+
+        Button btnAiJump = makeButton("🤖 AI", false);
+        btnAiJump.setPadding(dp(8), dp(5), dp(8), dp(5));
+        btnAiJump.setOnClickListener(v -> {
+            if (mainPageScroll != null && aiConsoleCard != null) {
+                mainPageScroll.post(() -> mainPageScroll.smoothScrollTo(0, aiConsoleCard.getTop()));
+            }
+        });
+        hdrTop.addView(btnAiJump, hdrBtnLp);
 
         Button btnWebUi = makeButton("🌐 UI", false);
-        btnWebUi.setMinimumWidth(0);
-        btnWebUi.setMinWidth(0);
-        btnWebUi.setPadding(dp(8), dp(6), dp(8), dp(6));
+        btnWebUi.setPadding(dp(8), dp(5), dp(8), dp(5));
         btnWebUi.setOnClickListener(v -> openLiveWebCommandUi());
-        hdr.addView(btnWebUi, hdrBtnLp);
+        hdrTop.addView(btnWebUi, hdrBtnLp);
 
         Button btnRefresh = makeButton("⟳", true);
-        btnRefresh.setMinimumWidth(0);
-        btnRefresh.setMinWidth(0);
-        btnRefresh.setPadding(dp(9), dp(6), dp(9), dp(6));
+        btnRefresh.setPadding(dp(9), dp(5), dp(9), dp(5));
         btnRefresh.setOnClickListener(v -> {
             refreshHardwarePresence(true);
             refreshAurgaAndUpdaterStatus(false);
         });
-        hdr.addView(btnRefresh);
+        hdrTop.addView(btnRefresh);
+        hdr.addView(hdrTop);
+
+        lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA Anywhere KVM · Dual-GPU AI", 10.2f, Color.rgb(162, 184, 210), false);
+        lblTopBadges.setMaxLines(2);
+        lblTopBadges.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        lblTopBadges.setPadding(0, dp(3), 0, 0);
+        hdr.addView(lblTopBadges);
         root.addView(hdr);
 
-        lblActivity = makeText("Ready — Plug in T-Dongle-S3, RTL-SDR V4, Heltec LoRa V4, AR9271, BT 5.3 or ESP32-C5.", 11f, Color.rgb(125, 243, 218), false);
+        lblActivity = makeText("Ready — Plug in T-Dongle-S3, RTL-SDR V4, Heltec LoRa V4, AR9271, BT 5.3 or ESP32-C5.", 10.8f, Color.rgb(125, 243, 218), false);
+        lblActivity.setMaxLines(2);
+        lblActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         lblActivity.setPadding(dp(10), dp(4), dp(10), dp(4));
         lblActivity.setBackgroundColor(Color.rgb(15, 23, 34));
         root.addView(lblActivity);
@@ -632,11 +644,13 @@ public class MainActivity extends Activity {
         tabScroll.addView(tabRow);
         root.addView(tabScroll);
 
-        // 3. Upper Dynamic Tab Content Area
+        // 3. Unified Full-Screen Smooth ScrollView (Active Tab Cards + Dual-GPU AI & Live Console Card)
         ScrollView pageScroll = new ScrollView(this);
+        this.mainPageScroll = pageScroll;
+        pageScroll.setFillViewport(true);
         LinearLayout pageHolder = new LinearLayout(this);
         pageHolder.setOrientation(LinearLayout.VERTICAL);
-        pageHolder.setPadding(dp(8), dp(6), dp(8), dp(6));
+        pageHolder.setPadding(dp(8), dp(6), dp(8), dp(12));
 
         tabPages.add(buildTab0FullSpectrum());
         tabPages.add(buildTab1TDongleAndC5());
@@ -650,11 +664,15 @@ public class MainActivity extends Activity {
         for (View pg : tabPages) {
             pageHolder.addView(pg);
         }
-        pageScroll.addView(pageHolder);
-        root.addView(pageScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.18f));
 
-        // 4. Lower Persistent Console + DEV-BRAIN RTX 5080 AI Briefing & Tutor Pane
-        root.addView(buildConsoleAndAiPane(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.82f));
+        // 4. Dual-GPU DEV-BRAIN RTX 5080 AI Coach & Live Console Card (Smoothly scrollable below active tab)
+        aiConsoleCard = buildConsoleAndAiPane();
+        LinearLayout.LayoutParams aiLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        aiLp.setMargins(0, dp(8), 0, 0);
+        pageHolder.addView(aiConsoleCard, aiLp);
+
+        pageScroll.addView(pageHolder);
+        root.addView(pageScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.0f));
         return root;
     }
 
@@ -672,6 +690,9 @@ public class MainActivity extends Activity {
                 final Button activeBtn = b;
                 tabScrollBar.post(() -> tabScrollBar.smoothScrollTo(Math.max(0, activeBtn.getLeft() - dp(16)), 0));
             }
+        }
+        if (mainPageScroll != null) {
+            mainPageScroll.post(() -> mainPageScroll.scrollTo(0, 0));
         }
     }
 
@@ -1169,18 +1190,18 @@ public class MainActivity extends Activity {
         aurgaLteRow.addView(entryAurgaLteUrl, weight1());
         kvmCard.addView(aurgaLteRow);
 
-        Button btnOpenAurga = makeButton("🚀 Launch AURGA Viewer (Auto-Copy LAN/LTE Stream & Cloud URL)", true);
+        Button btnOpenAurga = makeButton("🚀 Launch AURGA Viewer (Copy LAN/LTE URL)", true);
         btnOpenAurga.setOnClickListener(v -> openAurgaViewerWithActiveServerUrl());
         LinearLayout.LayoutParams fullBtnLp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp1.setMargins(dp(3), dp(4), dp(3), dp(2));
         kvmCard.addView(btnOpenAurga, fullBtnLp1);
 
         LinearLayout kvmActRow = new LinearLayout(this);
-        Button btnBrowserKvm = makeButton("🖐 Open Live Touch Browser KVM", false);
+        Button btnBrowserKvm = makeButton("🖐 Touch Browser KVM", false);
         btnBrowserKvm.setOnClickListener(v -> openBrowserRemoteKvm());
         kvmActRow.addView(btnBrowserKvm, weight1());
 
-        Button btnProbeKvm = makeButton("🔄 Probe AURGA Anywhere", false);
+        Button btnProbeKvm = makeButton("🔄 Probe KVM & Hub", false);
         btnProbeKvm.setOnClickListener(v -> refreshAurgaAndUpdaterStatus(true));
         kvmActRow.addView(btnProbeKvm, weight1());
         kvmCard.addView(kvmActRow);
@@ -1249,10 +1270,16 @@ public class MainActivity extends Activity {
     private LinearLayout makeBadgePill(String heading, String initialState) {
         LinearLayout pill = new LinearLayout(this);
         pill.setOrientation(LinearLayout.VERTICAL);
-        pill.setPadding(dp(7), dp(5), dp(7), dp(5));
+        pill.setPadding(dp(6), dp(5), dp(6), dp(5));
         pill.setBackground(roundedBox(Color.rgb(24, 29, 38), Color.rgb(52, 62, 76), 8));
-        pill.addView(makeText(heading, 9.2f, Color.rgb(155, 176, 202), true));
-        pill.addView(makeText(initialState, 10.2f, Color.rgb(170, 186, 206), true));
+        TextView h = makeText(heading, 9.0f, Color.rgb(155, 176, 202), true);
+        h.setSingleLine(true);
+        h.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        TextView s = makeText(initialState, 9.8f, Color.rgb(170, 186, 206), true);
+        s.setSingleLine(true);
+        s.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        pill.addView(h);
+        pill.addView(s);
         return pill;
     }
 
@@ -1738,17 +1765,15 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------
 
     private View buildConsoleAndAiPane() {
-        LinearLayout pane = new LinearLayout(this);
-        pane.setOrientation(LinearLayout.VERTICAL);
-        pane.setBackgroundColor(Color.rgb(15, 22, 32));
-        pane.setPadding(dp(8), dp(5), dp(8), dp(6));
+        LinearLayout pane = makePanel();
+        pane.addView(makeText("BRAIN + HEART Dual-GPU AI Coach & Live Fleet Console", 12.8f, Color.rgb(125, 243, 218), true));
 
         LinearLayout bridgeRow = new LinearLayout(this);
         bridgeRow.setGravity(Gravity.CENTER_VERTICAL);
-        bridgeRow.addView(makeText("DEV-NODE: ", 10.2f, Color.rgb(125, 243, 218), true));
-        entryBridgeUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_BRIDGE_URL, "rf_lab_lan_url", EndpointSettings.DEFAULT_BRIDGE_URL), "DEV-NODE USB-reverse / Tailscale :18443 URL");
+        bridgeRow.addView(makeText("DEV-NODE: ", 10.5f, Color.rgb(125, 243, 218), true));
+        entryBridgeUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_BRIDGE_URL, "rf_lab_lan_url", EndpointSettings.DEFAULT_BRIDGE_URL), "DEV-NODE :18443 URL");
         watchEndpointField(entryBridgeUrl);
-        entryBridgeUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
+        entryBridgeUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.0f);
         bridgeRow.addView(entryBridgeUrl, weight1());
         Button bBridgeOpen = makeButton("Live :18443/ui", true);
         bBridgeOpen.setOnClickListener(v -> openLiveWebCommandUi());
@@ -1757,28 +1782,65 @@ public class MainActivity extends Activity {
 
         LinearLayout urlRow = new LinearLayout(this);
         urlRow.setGravity(Gravity.CENTER_VERTICAL);
-        urlRow.addView(makeText("DEV-BRAIN: ", 10.2f, Color.rgb(145, 168, 196), true));
-        entryOllamaUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_OLLAMA_URL, "dad_ollama_lan_url", EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-BRAIN RTX 5080 / DEV-HEART RTX 3070 Ti Ollama URL");
+        urlRow.addView(makeText("DEV-BRAIN: ", 10.5f, Color.rgb(162, 188, 220), true));
+        entryOllamaUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_OLLAMA_URL, "dad_ollama_lan_url", EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-BRAIN RTX 5080 :11434 / DEV-HEART :11436 URL");
         watchEndpointField(entryOllamaUrl);
-        entryOllamaUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
+        entryOllamaUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.0f);
         urlRow.addView(entryOllamaUrl, weight1());
-
-        spinnerAiModel = new Spinner(this);
-        ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"qwen3.5:9b", "qwen2.5-coder:7b", "gpt-oss:20b", "gemma4:12b"});
-        spinnerAiModel.setAdapter(ad);
-        urlRow.addView(spinnerAiModel);
         pane.addView(urlRow);
 
-        consoleScroll = new ScrollView(this);
-        consoleScroll.setBackground(roundedBox(Color.rgb(10, 15, 22), Color.rgb(37, 53, 73), 7));
-        consoleView = makeText("DEV-APP v2.5.0 ready.\nRF Lab (:18443), DEV-NAS Vault (:18445), Dual-GPU DEV-BRAIN (:11434 / :11436), Self-Hosted AURGA Private KVM (:18480 / :8448) & DEV-ROUTER Self-Updater (:18488 / :8488) armed.", 11f, Color.rgb(225, 236, 248), false);
+        LinearLayout modelRow = new LinearLayout(this);
+        modelRow.setGravity(Gravity.CENTER_VERTICAL);
+        modelRow.addView(makeText("AI Model:   ", 10.5f, Color.rgb(162, 188, 220), true));
+        final String[] aiModels = new String[]{
+                "qwen3.5:9b", "devman-tandem", "devman-parallel", "devman-smart",
+                "qwen2.5-coder:7b", "gpt-oss:20b", "gemma4:12b"
+        };
+        spinnerAiModel = new Spinner(this);
+        spinnerAiModel.setBackground(roundedBox(Color.rgb(14, 22, 33), Color.rgb(45, 64, 87), 7));
+        spinnerAiModel.setPadding(dp(8), dp(2), dp(8), dp(2));
+        ArrayAdapter<String> ad = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, aiModels) {
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getView(position, convertView, parent);
+                tv.setTextColor(Color.rgb(235, 243, 252));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.0f);
+                tv.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+                tv.setSingleLine(true);
+                tv.setPadding(dp(4), dp(4), dp(4), dp(4));
+                return tv;
+            }
+
+            @Override
+            public View getDropDownView(int position, View convertView, ViewGroup parent) {
+                TextView tv = (TextView) super.getDropDownView(position, convertView, parent);
+                tv.setBackgroundColor(Color.rgb(14, 22, 33));
+                tv.setTextColor(Color.rgb(235, 243, 252));
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+                tv.setTypeface(Typeface.MONOSPACE);
+                tv.setPadding(dp(12), dp(9), dp(12), dp(9));
+                return tv;
+            }
+        };
+        spinnerAiModel.setAdapter(ad);
+        modelRow.addView(spinnerAiModel, weight1());
+        pane.addView(modelRow);
+
+        consoleView = makeText(
+                "DEV-APP v" + installedVersionName() + " ready.\n"
+                + "RF Lab (:18443), DEV-NAS Vault (:18445), Dual-GPU BRAIN+HEART (:11434 / :11436), "
+                + "AURGA Anywhere KVM (:18480 / :8448 / :36459) & DEV-ROUTER Self-Updater (:18488 / :8488) armed.",
+                10.6f, Color.rgb(225, 236, 248), false);
         consoleView.setTypeface(Typeface.MONOSPACE);
-        consoleView.setPadding(dp(8), dp(6), dp(8), dp(6));
-        consoleScroll.addView(consoleView);
-        pane.addView(consoleScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        consoleView.setPadding(dp(8), dp(7), dp(8), dp(7));
+        consoleView.setMinLines(5);
+        consoleView.setBackground(roundedBox(Color.rgb(10, 15, 22), Color.rgb(37, 53, 73), 7));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.setMargins(dp(2), dp(4), dp(2), dp(4));
+        pane.addView(consoleView, clp);
 
         LinearLayout askRow = new LinearLayout(this);
+        askRow.setGravity(Gravity.CENTER_VERTICAL);
         entryAiPrompt = makeEdit("", "Ask DEV-BRAIN RTX 5080 about captures, SDR, LoRa or fixes...");
         askRow.addView(entryAiPrompt, weight1());
         Button bAsk = makeButton("Ask RTX 5080", true);
@@ -2408,8 +2470,12 @@ public class MainActivity extends Activity {
     }
 
     private void setConsole(String txt) {
-        consoleView.setText(txt);
-        consoleScroll.post(() -> consoleScroll.fullScroll(View.FOCUS_UP));
+        if (consoleView != null) {
+            consoleView.setText(txt);
+        }
+        if (consoleScroll != null) {
+            consoleScroll.post(() -> consoleScroll.fullScroll(View.FOCUS_UP));
+        }
     }
 
     private String prettyJson(String raw) {
@@ -2449,8 +2515,12 @@ public class MainActivity extends Activity {
     private Button makeButton(String label, boolean primary) {
         Button b = new Button(this);
         b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(dp(38));
+        b.setMinimumHeight(dp(38));
         b.setText(label);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.4f);
         b.setTextColor(primary ? Color.rgb(125, 243, 218) : Color.rgb(230, 238, 248));
         b.setPadding(dp(10), dp(6), dp(10), dp(6));
         b.setBackground(roundedBox(
