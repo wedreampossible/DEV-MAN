@@ -30,7 +30,7 @@ def load_env_config() -> dict[str, str]:
             k, v = ln.split("=", 1)
             cfg[k.strip()] = v.strip().strip('"').strip("'")
     for k, v in os.environ.items():
-        if k.startswith(("DEV_NODE_", "DEV_DAD_", "DEV_OPS_", "DEVNODE_", "DEVOPS_")):
+        if k.startswith(("DEV_NODE_", "DEV_BRAIN_", "DEV_OPS_", "DEVNODE_", "DEVOPS_")):
             cfg[k] = v
     return cfg
 
@@ -91,7 +91,7 @@ def detect_default_gateway() -> str:
 
 def dad_lan_ip() -> str:
     cfg = load_env_config()
-    return cfg.get("DEV_DAD_LAN_IP") or cfg.get("DEV_DAD_TAILSCALE_IP") or "127.0.0.1"
+    return cfg.get("DEV_BRAIN_LAN_IP") or cfg.get("DEV_BRAIN_TAILSCALE_IP") or "127.0.0.1"
 
 
 def node_host_label() -> str:

@@ -14,7 +14,7 @@ if [ ! -d "$DOCS_DIR" ] && [ -d "$HOME/Development Library/Google-Docs-Local" ];
   DOCS_DIR="$HOME/Development Library/Google-Docs-Local"
 fi
 MCU_FLASH_DIR="${DEV_OPS_MCU_FLASH_DIR:-$HOME/DEV-NODE/Backups/MCU-Flash}"
-SSH_CONF="${DEV_DAD_SSH_CONFIG:-$HOME/.ssh/devnode_dad.conf}"
+SSH_CONF="${DEV_BRAIN_SSH_CONFIG:-$HOME/.ssh/devnode_dad.conf}"
 
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/devman-offgrid-stage-XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
@@ -56,7 +56,7 @@ pick_peer_ssh_alias() {
   if [ ! -f "$SSH_CONF" ]; then
     return 1
   fi
-  for alias in dev-dad-lan dev-dad-ts; do
+  for alias in dev-brain-lan dev-brain-ts; do
     if ssh -F "$SSH_CONF" -o BatchMode=yes -o ConnectTimeout=2 "$alias" true 2>/dev/null; then
       printf '%s\n' "$alias"
       return 0

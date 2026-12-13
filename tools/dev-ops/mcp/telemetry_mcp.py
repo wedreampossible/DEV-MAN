@@ -54,10 +54,10 @@ def run_cmd(cmd: list[str], timeout: float = 3.0) -> tuple[int, str]:
 
 def load_bridge_env() -> dict[str, str]:
     cfg = {
-        "DEV_DAD_LAN_IP": "",
-        "DEV_DAD_TAILSCALE_IP": "",
-        "DEV_DAD_OLLAMA_LOCAL_BIND": "127.0.0.1",
-        "DEV_DAD_OLLAMA_LOCAL_PORT": "11434",
+        "DEV_BRAIN_LAN_IP": "",
+        "DEV_BRAIN_TAILSCALE_IP": "",
+        "DEV_BRAIN_OLLAMA_LOCAL_BIND": "127.0.0.1",
+        "DEV_BRAIN_OLLAMA_LOCAL_PORT": "11434",
         "DEV_NODE_HOME_SSIDS": "",
     }
     env_file = Path.home() / ".config" / "dev-node" / "dad-bridge.env"
@@ -706,8 +706,8 @@ def tool_get_dev_node_live_health(_args: dict[str, Any]) -> dict[str, Any]:
         except Exception:
             pass
 
-    bind = cfg.get("DEV_DAD_OLLAMA_LOCAL_BIND", "127.0.0.1")
-    port = cfg.get("DEV_DAD_OLLAMA_LOCAL_PORT", "11434")
+    bind = cfg.get("DEV_BRAIN_OLLAMA_LOCAL_BIND", "127.0.0.1")
+    port = cfg.get("DEV_BRAIN_OLLAMA_LOCAL_PORT", "11434")
     ollama_models: list[str] = []
     ollama_online = False
     try:

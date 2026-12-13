@@ -124,19 +124,19 @@ def atomic_write_text(path: Path, text: str, mode: int = 0o644) -> None:
 
 def load_bridge_env() -> dict[str, str]:
     cfg: dict[str, str] = {
-        "DEV_DAD_USER": "box",
-        "DEV_DAD_LAN_IP": "",
-        "DEV_DAD_TAILSCALE_IP": "",
-        "DEV_DAD_TAILSCALE_DNS": "",
-        "DEV_DAD_SSH_PORT": "22",
-        "DEV_DAD_SSH_KEY": str(HOME / ".ssh" / "devnode_to_dad_ed25519"),
-        "DEV_DAD_SSH_CONFIG": str(HOME / ".ssh" / "devnode_dad.conf"),
-        "DEV_DAD_OLLAMA_LOCAL_BIND": "127.0.0.1",
-        "DEV_DAD_OLLAMA_LOCAL_PORT": "11434",
-        "DEV_DAD_DEFAULT_MODEL": "gpt-oss:20b",
-        "DEV_DAD_BRIEFING_MODEL": "qwen3.5:9b",
-        "DEV_DAD_FALLBACK_MODELS": "qwen3.5:9b,gemma4:12b",
-        "DEV_DAD_FIELD_DATA_DIR": "DEV-NODE-Field-Data",
+        "DEV_BRAIN_USER": "box",
+        "DEV_BRAIN_LAN_IP": "",
+        "DEV_BRAIN_TAILSCALE_IP": "",
+        "DEV_BRAIN_TAILSCALE_DNS": "",
+        "DEV_BRAIN_SSH_PORT": "22",
+        "DEV_BRAIN_SSH_KEY": str(HOME / ".ssh" / "devnode_to_dad_ed25519"),
+        "DEV_BRAIN_SSH_CONFIG": str(HOME / ".ssh" / "devnode_dad.conf"),
+        "DEV_BRAIN_OLLAMA_LOCAL_BIND": "127.0.0.1",
+        "DEV_BRAIN_OLLAMA_LOCAL_PORT": "11434",
+        "DEV_BRAIN_DEFAULT_MODEL": "gpt-oss:20b",
+        "DEV_BRAIN_BRIEFING_MODEL": "qwen3.5:9b",
+        "DEV_BRAIN_FALLBACK_MODELS": "qwen3.5:9b,gemma4:12b",
+        "DEV_BRAIN_FIELD_DATA_DIR": "DEV-NODE-Field-Data",
         "DEV_NODE_HOME_SSIDS": "",
     }
     if BRIDGE_ENV_PATH.is_file():
@@ -2261,7 +2261,7 @@ def discover_live_dad_tailscale_ip(fallback: str = "") -> str:
                         continue
                     hn = (peer.get("HostName") or "").lower()
                     dns = (peer.get("DNSName") or "").lower()
-                    if hn in ("dev-cloud", "dev-brain", "dev-dad", "box") or "dev-cloud" in dns:
+                    if hn in ("dev-cloud", "dev-brain", "box") or "dev-cloud" in dns:
                         ips = [ip for ip in peer.get("TailscaleIPs", []) if ":" not in ip]
                         if ips:
                             return ips[0]
@@ -2272,25 +2272,25 @@ def discover_live_dad_tailscale_ip(fallback: str = "") -> str:
 
 def pick_dad_ssh_target(cfg: dict[str, str]) -> tuple[str, str, str] | None:
     """Return (ssh_alias_or_host, path_kind, ip) preferring LAN (<2s) then Tailscale."""
-    port = int(cfg.get("DEV_DAD_SSH_PORT", "22") or "22")
-    lan_ip = cfg.get("DEV_DAD_LAN_IP", "").strip()
+    port = int(cfg.get("DEV_BRAIN_SSH_PORT", "22") or "22")
+    lan_ip = cfg.get("DEV_BRAIN_LAN_IP", "").strip()
     if lan_ip and tcp_reachable(lan_ip, port, timeout=2.0):
-        return ("dev-dad-lan", "lan", lan_ip)
+        return ("dev-brain-lan", "lan", lan_ip)
 
-    ts_ip = discover_live_dad_tailscale_ip(cfg.get("DEV_DAD_TAILSCALE_IP", "").strip())
+    ts_ip = discover_live_dad_tailscale_ip(cfg.get("DEV_BRAIN_TAILSCALE_IP", "").strip())
     if ts_ip and tcp_reachable(ts_ip, port, timeout=2.5):
-        return ("dev-dad-ts", "tailscale", ts_ip)
+        return ("dev-brain-ts", "tailscale", ts_ip)
 
-    ts_dns = cfg.get("DEV_DAD_TAILSCALE_DNS", "").strip()
+    ts_dns = cfg.get("DEV_BRAIN_TAILSCALE_DNS", "").strip()
     if ts_dns and tcp_reachable(ts_dns, port, timeout=2.5):
-        return ("dev-dad-ts", "tailscale-dns", ts_dns)
+        return ("dev-brain-ts", "tailscale-dns", ts_dns)
 
     return None
 
 
 def ollama_available_models(cfg: dict[str, str]) -> list[str]:
-    bind = cfg.get("DEV_DAD_OLLAMA_LOCAL_BIND", "127.0.0.1")
-    port = cfg.get("DEV_DAD_OLLAMA_LOCAL_PORT", "11434")
+    bind = cfg.get("DEV_BRAIN_OLLAMA_LOCAL_BIND", "127.0.0.1")
+    port = cfg.get("DEV_BRAIN_OLLAMA_LOCAL_PORT", "11434")
     url = f"http://{bind}:{port}/api/tags"
     try:
         with urllib.request.urlopen(url, timeout=2.5) as resp:
@@ -2316,10 +2316,10 @@ def generate_ai_briefing(
         return {"ok": False, "error": "RTX 5080 Ollama tunnel (127.0.0.1:11434) not active."}
 
     preferred = [model] if model else []
-    if cfg.get("DEV_DAD_BRIEFING_MODEL"):
-        preferred.append(cfg["DEV_DAD_BRIEFING_MODEL"])
-    preferred.append(cfg.get("DEV_DAD_DEFAULT_MODEL", "gpt-oss:20b"))
-    preferred.extend(m.strip() for m in cfg.get("DEV_DAD_FALLBACK_MODELS", "").split(",") if m.strip())
+    if cfg.get("DEV_BRAIN_BRIEFING_MODEL"):
+        preferred.append(cfg["DEV_BRAIN_BRIEFING_MODEL"])
+    preferred.append(cfg.get("DEV_BRAIN_DEFAULT_MODEL", "gpt-oss:20b"))
+    preferred.extend(m.strip() for m in cfg.get("DEV_BRAIN_FALLBACK_MODELS", "").split(",") if m.strip())
     chosen = next((m for m in preferred if m and m in models), models[0])
 
     digest_data = json.loads(digest_path.read_text(encoding="utf-8"))
@@ -2339,8 +2339,8 @@ def generate_ai_briefing(
         + json.dumps(digest_data, indent=2)[:24000]
     )
 
-    bind = cfg.get("DEV_DAD_OLLAMA_LOCAL_BIND", "127.0.0.1")
-    port = cfg.get("DEV_DAD_OLLAMA_LOCAL_PORT", "11434")
+    bind = cfg.get("DEV_BRAIN_OLLAMA_LOCAL_BIND", "127.0.0.1")
+    port = cfg.get("DEV_BRAIN_OLLAMA_LOCAL_PORT", "11434")
     payload = json.dumps(
         {
             "model": chosen,
@@ -2436,8 +2436,8 @@ def sync_outbox(with_briefing: bool = False, voice: bool = False) -> dict[str, A
         return {"ok": True, "synced": False, "queued_receipts": len(receipts), "message": msg}
 
     alias, path_kind, ip = target
-    ssh_conf = cfg.get("DEV_DAD_SSH_CONFIG", str(HOME / ".ssh" / "devnode_dad.conf"))
-    remote_dir = cfg.get("DEV_DAD_FIELD_DATA_DIR", "DEV-NODE-Field-Data").strip("/")
+    ssh_conf = cfg.get("DEV_BRAIN_SSH_CONFIG", str(HOME / ".ssh" / "devnode_dad.conf"))
+    remote_dir = cfg.get("DEV_BRAIN_FIELD_DATA_DIR", "DEV-NODE-Field-Data").strip("/")
 
     rc_chk, _, err_chk = run_cmd(
         [
@@ -2649,9 +2649,9 @@ def get_status_snapshot() -> dict[str, Any]:
         "dad_bridge": {
             "reachable_target": dad_target[1] if dad_target else "offline",
             "reachable_host": dad_target[2] if dad_target else None,
-            "lan_ip": cfg.get("DEV_DAD_LAN_IP"),
-            "tailscale_ip": cfg.get("DEV_DAD_TAILSCALE_IP"),
-            "ssh_port": cfg.get("DEV_DAD_SSH_PORT"),
+            "lan_ip": cfg.get("DEV_BRAIN_LAN_IP"),
+            "tailscale_ip": cfg.get("DEV_BRAIN_TAILSCALE_IP"),
+            "ssh_port": cfg.get("DEV_BRAIN_SSH_PORT"),
             "ollama_tunnel_active": bool(models),
             "ollama_models": models,
             "tunnel_daemon": tunnel_state,
@@ -3224,8 +3224,8 @@ def run_watchdog_tick(sync_to_dad: bool = True) -> dict[str, Any]:
         target = pick_dad_ssh_target(cfg)
         if target:
             alias, _pk, _ip = target
-            ssh_conf = cfg.get("DEV_DAD_SSH_CONFIG", str(HOME / ".ssh" / "devnode_dad.conf"))
-            remote_dir = cfg.get("DEV_DAD_FIELD_DATA_DIR", "DEV-NODE-Field-Data").strip("/")
+            ssh_conf = cfg.get("DEV_BRAIN_SSH_CONFIG", str(HOME / ".ssh" / "devnode_dad.conf"))
+            remote_dir = cfg.get("DEV_BRAIN_FIELD_DATA_DIR", "DEV-NODE-Field-Data").strip("/")
             ssh_cmd = f"ssh -F {ssh_conf} -o BatchMode=yes -o ConnectTimeout=2"
             rc_rs, _, _ = run_cmd(
                 ["rsync", "-az", "--delay-updates", "-e", ssh_cmd, str(GUARDIAN_EVENTS_PATH), f"{alias}:{remote_dir}/guardian-events.jsonl"],
@@ -3285,7 +3285,7 @@ def interactive_menu() -> None:
             input("\nPress Enter to return to menu...")
         elif choice == "5":
             cfg = load_bridge_env()
-            model = cfg.get("DEV_DAD_DEFAULT_MODEL", "gpt-oss:20b")
+            model = cfg.get("DEV_BRAIN_DEFAULT_MODEL", "gpt-oss:20b")
             print(f"\nLaunching Lumo Code with RTX 5080 Ollama ({model})...")
             subprocess.run(
                 [str(HOME / ".local" / "bin" / "launch-lumo-code"), "--provider", "ollama", "--model", model],
@@ -3723,7 +3723,7 @@ def test_device(device_id: str) -> dict[str, Any]:
 def ask_rtx_5080_chat(question: str, context_text: str = "", model: str | None = None) -> dict[str, Any]:
     """Query DEV-BRAIN RTX 5080 via local tunnel with plain-English formatting instructions."""
     cfg = load_bridge_env()
-    chosen_model = model or cfg.get("DEV_DAD_DEFAULT_MODEL") or "qwen3.5:9b"
+    chosen_model = model or cfg.get("DEV_BRAIN_DEFAULT_MODEL") or "qwen3.5:9b"
     avail = ollama_available_models(cfg)
     if not avail:
         return {

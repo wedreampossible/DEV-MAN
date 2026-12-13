@@ -364,10 +364,10 @@ def build_local_aarch64() -> dict[str, object]:
 
 
 def _pick_dad_alias() -> str:
-    env_alias = os.environ.get("DEV_DAD_SSH_ALIAS", "").strip()
+    env_alias = os.environ.get("DEV_BRAIN_SSH_ALIAS", "").strip()
     if env_alias:
         return env_alias
-    for alias in ("dev-dad-lan", "dev-dad-ts"):
+    for alias in ("dev-brain-lan", "dev-brain-ts"):
         rc = subprocess.run(
             ["ssh", "-F", str(SSH_CONF), "-o", "BatchMode=yes", "-o", "ConnectTimeout=2", alias, "true"],
             stdout=subprocess.DEVNULL,
@@ -376,7 +376,7 @@ def _pick_dad_alias() -> str:
         )
         if rc.returncode == 0:
             return alias
-    return "dev-dad-ts"
+    return "dev-brain-ts"
 
 
 def build_remote_x86_64_on_dad() -> dict[str, object]:
