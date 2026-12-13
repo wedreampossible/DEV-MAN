@@ -342,10 +342,22 @@ public final class DevRouterUpdater {
         }
     }
 
+    private static boolean isTailnetHost(String url) {
+        try {
+            String host = java.net.URI.create(url).getHost();
+            if (host == null) return false;
+            String[] labels = host.split("\\.");
+            int n = labels.length;
+            return n >= 3 && labels[n - 2].equals("ts") && labels[n - 1].equals("net");
+        } catch (IllegalArgumentException malformed) {
+            return false;
+        }
+    }
+
     public static String classifyPathLabel(String baseUrl) {
         if (baseUrl == null) return "UNKNOWN";
         String lower = baseUrl.toLowerCase(Locale.US);
-        if (lower.startsWith("https://") || lower.contains(".ts.net") || lower.contains(":8488") || lower.contains(":8448")) {
+        if (lower.startsWith("https://") || isTailnetHost(lower) || lower.contains(":8488") || lower.contains(":8448")) {
             return "5G/LTE Tailscale HTTPS";
         }
         if (lower.contains("100.")) {

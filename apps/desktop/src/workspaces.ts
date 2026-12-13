@@ -9,7 +9,7 @@ export const destinations = [
   { name: 'Development Tools', label: 'Development Tools', icon: 'tools', group: 'Tools', search: 'installed software IDE SDK developer check' },
   { name: 'DEV-OPS', label: 'DEV-OPS', icon: 'radio', group: 'Tools', search: 'DEV-OPS DEV-NODE RF lab SDR LoRa Meshtastic GQRX waterfall OpenWrt router briefings wireless guardian' },
   { name: 'DEV-NAS', label: 'DEV-NAS', icon: 'box', group: 'Tools', search: 'DEV-NAS NAS storage Jellyfin stream MiniDLNA Aria2 AriaNg qBittorrent download Nextcloud FileBrowser WebDAV SMB NFS OpenWrt DEV-ROUTER' },
-  { name: 'Fleet & Tools', label: 'Fleet & Tools', icon: 'layers', group: 'Tools', search: 'Fleet registry DEV-DAD DEV-NAS DEV-NODE DEV-SON OnePlus NetHunter Ventoy Etcher WoeUSB ESP32 Backup Recovery DEV-RESTORE CLI prompts templates Muse Antigravity' },
+  { name: 'Fleet & Tools', label: 'Fleet & Tools', icon: 'layers', group: 'Tools', search: 'Fleet registry DEV-BRAIN DEV-NAS DEV-NODE DEV-HEART OnePlus NetHunter Ventoy Etcher WoeUSB ESP32 Backup Recovery DEV-RESTORE CLI prompts templates Muse Antigravity' },
   { name: 'Evidence & Backups', label: 'DEV-MAN SYNC', icon: 'folder', group: 'Tools', search: 'DEV-MAN SYNC QR share Nextcloud off-grid USB Google Drive backup sync restore verify copies schedule' },
   { name: 'Workspace guide', label: 'Workspace guide', icon: 'book', group: 'Learn', search: 'beginner learn tutorial help sign in safety upcoming features' },
   { name: 'Firmware & Source', label: 'Firmware & Source', icon: 'layers', group: 'Preview', search: 'upstream releases' },

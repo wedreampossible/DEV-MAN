@@ -2,7 +2,7 @@
 """Read-only stdio JSON-RPC MCP server for DEV-OPS Telemetry & Live Health.
 
 Zero third-party dependencies so it runs identically on DEV-NODE (Pi 5 arm64) and
-DEV-DAD (x86_64 Kubuntu) under `/usr/bin/python3 -I`.
+DEV-BRAIN (x86_64 Kubuntu) under `/usr/bin/python3 -I`.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def resolve_telemetry_root() -> tuple[Path, str]:
     if node_dir.is_dir():
         return node_dir, "DEV-NODE"
     if dad_dir.is_dir():
-        return dad_dir, "DEV-DAD"
+        return dad_dir, "DEV-BRAIN"
     return node_dir, "DEV-NODE"
 
 
@@ -234,7 +234,7 @@ def tool_list_field_sessions(args: dict[str, Any]) -> dict[str, Any]:
                         "ble_devices": (d.get("ble") or {}).get("total_devices", 0),
                         "sdr_decodes": (d.get("sdr") or {}).get("total_decodes", 0),
                     },
-                    "sync_status": "synced" if host_role == "DEV-DAD" else "unknown",
+                    "sync_status": "synced" if host_role == "DEV-BRAIN" else "unknown",
                 }
             )
 
@@ -725,7 +725,7 @@ def tool_get_dev_node_live_health(_args: dict[str, Any]) -> dict[str, Any]:
     digests_dir = root / "digests"
     reports_dir = root / "reports"
 
-    # Paired GL.iNet GL-AXT1800 OpenWrt router telemetry (live SSH on DEV-NODE or live :18443 bridge on DEV-DAD)
+    # Paired GL.iNet GL-AXT1800 OpenWrt router telemetry (live SSH on DEV-NODE or live :18443 bridge on DEV-BRAIN)
     openwrt_router: dict[str, Any] = {"reachable": False, "mode": "away-mobile", "model": "GL.iNet GL-AXT1800"}
     router_key = home / ".ssh" / "devnode_telemetry"
     router_cache = home / ".local" / "state" / "dev-node" / "router-health.json"
@@ -994,7 +994,7 @@ TOOLS = [
     ),
     make_tool(
         "get_dev_node_live_health",
-        "Return live radio inventory, paired GL.iNet GL-AXT1800 OpenWrt router health, recent 24/7 Home Guardian & LoRa watchdog events, uplink-safety policy, GPS lock, Home Guardian calibration status, Car Autopilot boot status, Pi 5 CPU temperature/throttling, NVMe free space, and DEV-DAD RTX 5080 tunnel status.",
+        "Return live radio inventory, paired GL.iNet GL-AXT1800 OpenWrt router health, recent 24/7 Home Guardian & LoRa watchdog events, uplink-safety policy, GPS lock, Home Guardian calibration status, Car Autopilot boot status, Pi 5 CPU temperature/throttling, NVMe free space, and DEV-BRAIN RTX 5080 tunnel status.",
     ),
     make_tool(
         "read_ai_field_briefings",

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build portable, host-GLIBC/GTK-unbundled Type-2 AppImages for DEV-OPS:
-  1. DEV-OPS-x86_64.AppImage   (built remotely on DEV-DAD x86_64 over SSH paired x86_64 host
+  1. DEV-OPS-x86_64.AppImage   (built remotely on DEV-BRAIN x86_64 over SSH paired x86_64 host
                                            using official appimagetool-x86_64, pulled back into USB folder)
   2. DEV-OPS-aarch64.AppImage  (built natively on DEV-NODE arm64)
 
@@ -380,8 +380,8 @@ def _pick_dad_alias() -> str:
 
 
 def build_remote_x86_64_on_dad() -> dict[str, object]:
-    """Sync AppDir-x86_64 to isolated scratch folder on DEV-DAD (paired x86_64 host),
-    package natively with official appimagetool-x86_64, verify execution on DEV-DAD, and pull back."""
+    """Sync AppDir-x86_64 to isolated scratch folder on DEV-BRAIN (paired x86_64 host),
+    package natively with official appimagetool-x86_64, verify execution on DEV-BRAIN, and pull back."""
     appdir = BUILD_WORK / "AppDir-x86_64"
     populate_appdir(appdir, "x86_64")
 
@@ -413,7 +413,7 @@ fi
 rm -f DEV-OPS-x86_64.AppImage
 ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run --no-appstream AppDir-x86_64 DEV-OPS-x86_64.AppImage
 chmod 0755 DEV-OPS-x86_64.AppImage
-echo "=== REMOTE x86_64 ELF & EXECUTION SMOKE TEST ON DEV-DAD ($(uname -m)) ==="
+echo "=== REMOTE x86_64 ELF & EXECUTION SMOKE TEST ON DEV-BRAIN ($(uname -m)) ==="
 file DEV-OPS-x86_64.AppImage
 ./DEV-OPS-x86_64.AppImage --appimage-extract-and-run --check-env
 UID_CUR="$(id -u)"
@@ -443,7 +443,7 @@ sha256sum DEV-OPS-x86_64.AppImage
     out_path.chmod(0o755)
     return {
         "arch": "x86_64",
-        "built_on": f"DEV-DAD ({dad_alias} · x86_64 Ubuntu/Kubuntu 26.04.1 LTS)",
+        "built_on": f"DEV-BRAIN ({dad_alias} · x86_64 Ubuntu/Kubuntu 26.04.1 LTS)",
         "path": str(out_path),
         "bytes": out_path.stat().st_size,
         "sha256": sha256_file(out_path),

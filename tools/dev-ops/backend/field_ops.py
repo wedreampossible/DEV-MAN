@@ -2234,7 +2234,7 @@ def capture_once(
 
 
 # ---------------------------------------------------------------------------
-# Dual-Path DEV-DAD Connectivity, Atomic Sync & RTX 5080 AI Field Briefings
+# Dual-Path DEV-BRAIN Connectivity, Atomic Sync & RTX 5080 AI Field Briefings
 # ---------------------------------------------------------------------------
 
 
@@ -2261,7 +2261,7 @@ def discover_live_dad_tailscale_ip(fallback: str = "") -> str:
                         continue
                     hn = (peer.get("HostName") or "").lower()
                     dns = (peer.get("DNSName") or "").lower()
-                    if hn in ("dev-cloud", "dev-dad", "box") or "dev-cloud" in dns:
+                    if hn in ("dev-cloud", "dev-brain", "dev-dad", "box") or "dev-cloud" in dns:
                         ips = [ip for ip in peer.get("TailscaleIPs", []) if ":" not in ip]
                         if ips:
                             return ips[0]
@@ -2324,7 +2324,7 @@ def generate_ai_briefing(
 
     digest_data = json.loads(digest_path.read_text(encoding="utf-8"))
     prompt = (
-        "You are DEV-OPS Analyst running on DEV-DAD's RTX 5080. "
+        "You are DEV-OPS Analyst running on DEV-BRAIN's RTX 5080. "
         "STRICT RADIO ATTRIBUTION RULE: Explicitly distinguish "
         "`wlan1` = **Qualcomm Atheros AR9271 2.4 GHz Monitor Radio** (dedicated 802.11 2.4 GHz management/beacon/probe-request monitor via ath9k_htc) "
         "from `usb:0bda:2838` = **RTL-SDR Blog V4 R828D Software Defined Radio** (0.5 MHz–1.766 GHz Sub-GHz/VHF/UHF/ISM/ADS-B SDR receiver via rtl_433 / rtl_power). "
@@ -2380,7 +2380,7 @@ def generate_ai_briefing(
     header = (
         f"# RTX 5080 AI Field Briefing — `{session_id}`\n\n"
         f"- **Generated (UTC):** {utc_iso()}\n"
-        f"- **Model:** `{chosen}` (via DEV-DAD tunnel)\n\n"
+        f"- **Model:** `{chosen}` (via DEV-BRAIN tunnel)\n\n"
     )
     atomic_write_text(briefing_path, header + reply + "\n")
 
@@ -2426,7 +2426,7 @@ def sync_outbox(with_briefing: bool = False, voice: bool = False) -> dict[str, A
     conn = init_db()
 
     if not target:
-        msg = "DEV-DAD unreachable on LAN and Tailscale; receipts remain safely queued in outbox."
+        msg = "DEV-BRAIN unreachable on LAN and Tailscale; receipts remain safely queued in outbox."
         conn.execute(
             "INSERT INTO sync_log (attempted_at, target_path, target_host, status, files_synced, message) VALUES (?, 'none', '', 'deferred', 0, ?)",
             (utc_iso(), msg),
@@ -2454,7 +2454,7 @@ def sync_outbox(with_briefing: bool = False, voice: bool = False) -> dict[str, A
         timeout=8,
     )
     if rc_chk != 0:
-        msg = f"DEV-DAD reachable via {path_kind} ({ip}) but SSH not yet paired ({err_chk.strip()[:140]})."
+        msg = f"DEV-BRAIN reachable via {path_kind} ({ip}) but SSH not yet paired ({err_chk.strip()[:140]})."
         conn.execute(
             "INSERT INTO sync_log (attempted_at, target_path, target_host, status, files_synced, message) VALUES (?, ?, ?, 'awaiting-pairing', 0, ?)",
             (utc_iso(), path_kind, ip, msg),
@@ -3244,7 +3244,7 @@ def interactive_menu() -> None:
         print("=" * 62)
         print("  1) Start Car Wardrive + Voice Co-Pilot (60s rolling)")
         print("  2) Run Quick House RF Audit (single baseline sweep)")
-        print("  3) Sync Outbox & Ask DEV-DAD RTX 5080 for AI Briefing")
+        print("  3) Sync Outbox & Ask DEV-BRAIN RTX 5080 for AI Briefing")
         print("  4) Check Tunnel, Radios, Pi Health & GPS Status")
         print("  5) Launch Lumo Code on RTX 5080 (http://127.0.0.1:11434)")
         print("  0) Exit")
@@ -3268,7 +3268,7 @@ def interactive_menu() -> None:
             print(json.dumps(res, indent=2))
             input("\nPress Enter to return to menu...")
         elif choice == "3":
-            print("\nSyncing outbox to DEV-DAD and requesting RTX 5080 briefing...")
+            print("\nSyncing outbox to DEV-BRAIN and requesting RTX 5080 briefing...")
             res = sync_outbox(with_briefing=True, voice=True)
             print(json.dumps(res, indent=2))
             if res.get("synced_count", 0) == 0:
@@ -3721,20 +3721,20 @@ def test_device(device_id: str) -> dict[str, Any]:
 
 
 def ask_rtx_5080_chat(question: str, context_text: str = "", model: str | None = None) -> dict[str, Any]:
-    """Query DEV-DAD RTX 5080 via local tunnel with plain-English formatting instructions."""
+    """Query DEV-BRAIN RTX 5080 via local tunnel with plain-English formatting instructions."""
     cfg = load_bridge_env()
     chosen_model = model or cfg.get("DEV_DAD_DEFAULT_MODEL") or "qwen3.5:9b"
     avail = ollama_available_models(cfg)
     if not avail:
         return {
             "ok": False,
-            "error": "DEV-DAD RTX 5080 AI is currently offline. Check that DEV-DAD is awake on LAN or Tailscale.",
+            "error": "DEV-BRAIN RTX 5080 AI is currently offline. Check that DEV-BRAIN is awake on LAN or Tailscale.",
         }
     if chosen_model not in avail:
         chosen_model = "qwen3.5:9b" if "qwen3.5:9b" in avail else avail[0]
 
     sys_prompt = (
-        "You are the friendly DEV-OPS Coach running on the user's DEV-DAD RTX 5080 GPU. "
+        "You are the friendly DEV-OPS Coach running on the user's DEV-BRAIN RTX 5080 GPU. "
         "Explain wireless signals, home Wi-Fi safety, radio gear, and practical fixes in clear, everyday English "
         "for a learner. Use short bullet points and plain headings. Do NOT output raw markdown symbols like '###', '**', or backticks, "
         "and avoid cryptic Linux jargon unless you explain what it means in plain words."
@@ -3765,7 +3765,7 @@ def ask_rtx_5080_chat(question: str, context_text: str = "", model: str | None =
         content = ((body.get("message") or {}).get("content") or "").strip()
         return {"ok": True, "model": chosen_model, "answer": content}
     except Exception as exc:
-        return {"ok": False, "error": f"Could not reach DEV-DAD RTX 5080 ({exc})."}
+        return {"ok": False, "error": f"Could not reach DEV-BRAIN RTX 5080 ({exc})."}
 
 
 def main() -> int:
@@ -3786,7 +3786,7 @@ def main() -> int:
     p_cap.add_argument("--sdr-secs", type=int, default=6)
     p_cap.add_argument("--voice", action="store_true", help="Speak 1-sentence summary via spd-say")
 
-    p_sync = sub.add_parser("sync", help="Sync outbox receipts and telemetry to DEV-DAD")
+    p_sync = sub.add_parser("sync", help="Sync outbox receipts and telemetry to DEV-BRAIN")
     p_sync.add_argument("--briefing", action="store_true", help="Also generate RTX 5080 AI briefing")
     p_sync.add_argument("--voice", action="store_true", help="Speak briefing summary via spd-say")
 
@@ -3795,11 +3795,11 @@ def main() -> int:
     p_br.add_argument("--model", default=None)
     p_br.add_argument("--voice", action="store_true")
 
-    p_st = sub.add_parser("status", help="Show live radios, GPS, Pi health, and DEV-DAD bridge status")
+    p_st = sub.add_parser("status", help="Show live radios, GPS, Pi health, and DEV-BRAIN bridge status")
     p_st.add_argument("--json", action="store_true", dest="as_json")
 
     p_wd = sub.add_parser("watchdog-tick", help="Run 24/7 Home Guardian & 915 MHz LoRa Peer Watchdog check (zero SDR interruption)")
-    p_wd.add_argument("--no-sync", action="store_true", help="Skip syncing guardian-events.jsonl to DEV-DAD")
+    p_wd.add_argument("--no-sync", action="store_true", help="Skip syncing guardian-events.jsonl to DEV-BRAIN")
 
     sub.add_parser("menu", help="Interactive Field Ops terminal menu")
 

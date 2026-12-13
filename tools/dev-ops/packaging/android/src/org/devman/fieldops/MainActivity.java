@@ -464,7 +464,7 @@ public class MainActivity extends Activity {
             if (activeOllamaInfo != null && !activeOllamaInfo.isEmpty()) {
                 String[] parts = activeOllamaInfo.split("\\|", 3);
                 if (parts.length == 3) {
-                    summary.append("• DEV-DAD RTX 5080 AI: ONLINE (" + parts[0] + ") — " + parts[1] + " models: " + parts[2] + "\n");
+                    summary.append("• DEV-BRAIN RTX 5080 AI: ONLINE (" + parts[0] + ") — " + parts[1] + " models: " + parts[2] + "\n");
                 }
             }
             if (activeNasSummary != null && !activeNasSummary.isEmpty()) {
@@ -644,7 +644,7 @@ public class MainActivity extends Activity {
         pageScroll.addView(pageHolder);
         root.addView(pageScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.18f));
 
-        // 4. Lower Persistent Console + DEV-DAD RTX 5080 AI Briefing & Tutor Pane
+        // 4. Lower Persistent Console + DEV-BRAIN RTX 5080 AI Briefing & Tutor Pane
         root.addView(buildConsoleAndAiPane(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 0.82f));
         return root;
     }
@@ -1155,7 +1155,7 @@ public class MainActivity extends Activity {
         aurgaLteRow.addView(makeText("5G/LTE Cloud: ", 10.5f, Color.rgb(176, 198, 255), true));
         entryAurgaLteUrl = makeEdit(
                 savedEndpointWithJsonDefault(EndpointSettings.KEY_AURGA_LTE_URL, "aurga_cloud_lte_url", EndpointSettings.DEFAULT_AURGA_LTE_URL),
-                "https://dev-node.example.ts.net:8448");
+                "https://dev-node.example.invalid:8448");
         watchEndpointField(entryAurgaLteUrl);
         aurgaLteRow.addView(entryAurgaLteUrl, weight1());
         kvmCard.addView(aurgaLteRow);
@@ -1198,7 +1198,7 @@ public class MainActivity extends Activity {
         hubLteRow.addView(makeText("5G/LTE Hub: ", 10.5f, Color.rgb(176, 198, 255), true));
         entryUpdateLteUrl = makeEdit(
                 savedEndpointWithJsonDefault(EndpointSettings.KEY_UPDATE_LTE_URL, "update_hub_lte_url", EndpointSettings.DEFAULT_UPDATE_LTE_URL),
-                "https://dev-node.example.ts.net:8488");
+                "https://dev-node.example.invalid:8488");
         watchEndpointField(entryUpdateLteUrl);
         hubLteRow.addView(entryUpdateLteUrl, weight1());
         updCard.addView(hubLteRow);
@@ -1698,7 +1698,7 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
-    // Bottom Console & DEV-DAD RTX 5080 AI Briefing / Tutor Bar
+    // Bottom Console & DEV-BRAIN RTX 5080 AI Briefing / Tutor Bar
     // ------------------------------------------------------------------
 
     private View buildConsoleAndAiPane() {
@@ -1722,7 +1722,7 @@ public class MainActivity extends Activity {
         LinearLayout urlRow = new LinearLayout(this);
         urlRow.setGravity(Gravity.CENTER_VERTICAL);
         urlRow.addView(makeText("DEV-BRAIN: ", 10.2f, Color.rgb(145, 168, 196), true));
-        entryOllamaUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_OLLAMA_URL, "dad_ollama_lan_url", EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-DAD RTX 5080 / DEV-SON RTX 3070 Ti Ollama URL");
+        entryOllamaUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_OLLAMA_URL, "dad_ollama_lan_url", EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-BRAIN RTX 5080 / DEV-HEART RTX 3070 Ti Ollama URL");
         watchEndpointField(entryOllamaUrl);
         entryOllamaUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         urlRow.addView(entryOllamaUrl, weight1());
@@ -1743,7 +1743,7 @@ public class MainActivity extends Activity {
         pane.addView(consoleScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout askRow = new LinearLayout(this);
-        entryAiPrompt = makeEdit("", "Ask DEV-DAD RTX 5080 about captures, SDR, LoRa or fixes...");
+        entryAiPrompt = makeEdit("", "Ask DEV-BRAIN RTX 5080 about captures, SDR, LoRa or fixes...");
         askRow.addView(entryAiPrompt, weight1());
         Button bAsk = makeButton("Ask RTX 5080", true);
         bAsk.setOnClickListener(v -> askDevDadRtx5080());
@@ -2272,7 +2272,7 @@ public class MainActivity extends Activity {
         final String fUrl = baseUrl + "/api/chat";
         final String fPrompt = prompt;
         final String fModel = model;
-        setActivity("Querying DEV-DAD RTX 5080 (" + fModel + ")...");
+        setActivity("Querying DEV-BRAIN RTX 5080 (" + fModel + ")...");
 
         bg.execute(() -> {
             try {
@@ -2283,7 +2283,7 @@ public class MainActivity extends Activity {
                 JSONArray msgs = new JSONArray();
                 msgs.put(new JSONObject()
                         .put("role", "system")
-                        .put("content", "You are DEV-OPS Coach on DEV-DAD RTX 5080. Reply in clear everyday English using plain headings and bullet points with NO raw markdown symbols like ###, **, or backticks."));
+                        .put("content", "You are DEV-OPS Coach on DEV-BRAIN RTX 5080. Reply in clear everyday English using plain headings and bullet points with NO raw markdown symbols like ###, **, or backticks."));
                 msgs.put(new JSONObject()
                         .put("role", "user")
                         .put("content", "Latest Mobile RF Digest:\n" + latestDigestSummary + "\n\nQuestion: " + fPrompt));
@@ -2310,7 +2310,7 @@ public class MainActivity extends Activity {
                 String answer = msgObj != null ? msgObj.optString("content", resp.toString()) : resp.toString();
                 final String cleanAnswer = answer.replace("**", "").replace("### ", "").replace("## ", "").replace("`", "").trim();
                 ui.post(() -> {
-                    setConsole("DEV-DAD RTX 5080 AI Coach (" + fModel + ")\n\n" + cleanAnswer);
+                    setConsole("DEV-BRAIN RTX 5080 AI Coach (" + fModel + ")\n\n" + cleanAnswer);
                     setActivity("AI Coach answer ready.");
                 });
             } catch (Exception e) {

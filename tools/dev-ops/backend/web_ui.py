@@ -218,7 +218,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <div id="sum-gear-sub" class="muted">RTL-SDR V4, LoRa V4, AR9271, C5s</div>
     </div>
     <div class="card">
-      <div class="card-hdr"><span class="card-kicker">DEV-DAD RTX 5080 AI</span><span id="sum-ai-pill" class="pill pill-active">LINK</span></div>
+      <div class="card-hdr"><span class="card-kicker">DEV-BRAIN RTX 5080 AI</span><span id="sum-ai-pill" class="pill pill-active">LINK</span></div>
       <div id="sum-ai-val" class="card-val">Checking...</div>
       <div id="sum-ai-sub" class="muted">Local LAN → Tailscale</div>
     </div>
@@ -327,10 +327,10 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
     </div>
   </section>
 
-  <!-- Ask DEV-DAD RTX 5080 AI -->
+  <!-- Ask DEV-BRAIN RTX 5080 AI -->
   <section class="card">
     <div class="card-hdr">
-      <h2 class="card-title">Ask DEV-DAD RTX 5080 AI Coach</h2>
+      <h2 class="card-title">Ask DEV-BRAIN RTX 5080 AI Coach</h2>
       <select id="ai-model">
         <option value="qwen3.5:9b">qwen3.5:9b (Fast)</option>
         <option value="gpt-oss:20b">gpt-oss:20b (Deep)</option>
@@ -346,7 +346,7 @@ WEB_UI_HTML = r"""<!DOCTYPE html>
       <input id="ai-input" type="text" placeholder="Ask anything about your home Wi-Fi, router, SDR, or LoRa..." onkeydown="if(event.key==='Enter')askAi()">
       <button class="primary" onclick="askAi()">Ask RTX 5080</button>
     </div>
-    <div id="ai-answer" class="ai-out">Ready — ask a question above to query DEV-DAD's RTX 5080 over the encrypted tunnel.</div>
+    <div id="ai-answer" class="ai-out">Ready — ask a question above to query DEV-BRAIN's RTX 5080 over the encrypted tunnel.</div>
   </section>
 
   <!-- 8 USB Radios + Home Router Live Cards -->
@@ -615,8 +615,8 @@ async function askAi(preset) {
   if (!preset) inp.value = "";
   const model = document.getElementById("ai-model").value;
   const out = document.getElementById("ai-answer");
-  out.textContent = "Asking DEV-DAD RTX 5080 (" + model + ")...";
-  setBanner("Querying DEV-DAD RTX 5080 AI...");
+  out.textContent = "Asking DEV-BRAIN RTX 5080 (" + model + ")...";
+  setBanner("Querying DEV-BRAIN RTX 5080 AI...");
   const r = await rpc("ask_ai", {question: q, model: model});
   if (r.ok) {
     out.textContent = "[" + r.model + "]\n\n" + r.answer;
@@ -767,7 +767,7 @@ async function refreshDashboard() {
     const models = d.ollama_models || [];
     setPill("sum-ai-pill", aiOn ? "CONNECTED" : "OFFLINE", aiOn ? "safe" : "warn");
     document.getElementById("sum-ai-val").textContent = aiOn ? ("Online (" + String(d.tunnel_path || "lan").toUpperCase() + ")") : "Offline";
-    document.getElementById("sum-ai-sub").textContent = aiOn ? (models.length + " models ready on RTX 5080") : "Waiting for DEV-DAD tunnel";
+    document.getElementById("sum-ai-sub").textContent = aiOn ? (models.length + " models ready on RTX 5080") : "Waiting for DEV-BRAIN tunnel";
 
     const temp = h.cpu_temp_c != null ? Number(h.cpu_temp_c).toFixed(1) + "°C" : "?";
     const thrOk = ["0x0", "0x00000", "n/a", ""].includes(String(h.throttled_hex || "0x0"));

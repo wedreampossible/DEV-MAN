@@ -166,3 +166,7 @@ apps/desktop/
 FOUNDATION-BUILD-001
 
 Formal M0 security acceptance remains pending.
+
+## Fleet names
+
+DEV-BRAIN publishes the master backup and runs the primary GPU. DEV-HEART builds and tests on the paired workstation. The Fleet registry reads both current and legacy host keys in local overrides. Current fields take precedence and older evidence remains available until replaced. Keep network addresses, signing material and private device data in local configuration.

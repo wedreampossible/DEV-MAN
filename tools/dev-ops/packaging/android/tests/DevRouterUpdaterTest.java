@@ -27,7 +27,7 @@ public final class DevRouterUpdaterTest {
                 + "      \"urls\": {\n"
                 + "        \"lan\": \"http://dev-router.lan:18488/files/DEV-APP.apk\",\n"
                 + "        \"lan_node\": \"http://dev-node.lan:18488/files/DEV-APP.apk\",\n"
-                + "        \"lte_https\": \"https://dev-node.example.ts.net:8488/files/DEV-APP.apk\",\n"
+                + "        \"lte_https\": \"https://dev-node.example.invalid:8488/files/DEV-APP.apk\",\n"
                 + "        \"lte_tailscale\": \"http://100.64.0.10:18488/files/DEV-APP.apk\"\n"
                 + "      }\n"
                 + "    },\n"
@@ -40,7 +40,7 @@ public final class DevRouterUpdaterTest {
                 + "      \"sha256\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n"
                 + "      \"urls\": {\n"
                 + "        \"lan\": \"http://dev-router.lan:18488/files/DEV-NET-Mobile.apk\",\n"
-                + "        \"lte_https\": \"https://dev-node.example.ts.net:8488/files/DEV-NET-Mobile.apk\"\n"
+                + "        \"lte_https\": \"https://dev-node.example.invalid:8488/files/DEV-NET-Mobile.apk\"\n"
                 + "      }\n"
                 + "    }\n"
                 + "  }\n"
@@ -58,7 +58,7 @@ public final class DevRouterUpdaterTest {
         // Verify cellular vs Wi-Fi URL ordering
         List<String> wifiOrder = DevRouterUpdater.orderedHubBases(
                 "http://dev-router.lan:18488/",
-                "https://dev-node.example.ts.net:8488/",
+                "https://dev-node.example.invalid:8488/",
                 "http://100.64.0.10:18488/",
                 false);
         if (!"http://dev-router.lan:18488".equals(wifiOrder.get(0))) {
@@ -66,10 +66,10 @@ public final class DevRouterUpdaterTest {
         }
         List<String> lteOrder = DevRouterUpdater.orderedHubBases(
                 "http://dev-router.lan:18488/",
-                "https://dev-node.example.ts.net:8488/",
+                "https://dev-node.example.invalid:8488/",
                 "http://100.64.0.10:18488/",
                 true);
-        if (!"https://dev-node.example.ts.net:8488".equals(lteOrder.get(0))) {
+        if (!"https://dev-node.example.invalid:8488".equals(lteOrder.get(0))) {
             throw new AssertionError("5G/LTE order should try Tailscale HTTPS first, got " + lteOrder);
         }
 
@@ -115,12 +115,12 @@ public final class DevRouterUpdaterTest {
         DevRouterUpdater.KvmReachability kvm = new DevRouterUpdater.KvmReachability(
                 true, true, false,
                 "http://dev-router.lan:18480",
-                "https://dev-node.example.ts.net:8448",
+                "https://dev-node.example.invalid:8448",
                 "100.64.0.10:36459");
         if (!"http://dev-router.lan:18480".equals(kvm.recommendedServerUrl(true))) {
             throw new AssertionError("On Wi-Fi with LAN online, expected LAN Private Cloud URL");
         }
-        if (!"https://dev-node.example.ts.net:8448".equals(kvm.recommendedServerUrl(false))) {
+        if (!"https://dev-node.example.invalid:8448".equals(kvm.recommendedServerUrl(false))) {
             throw new AssertionError("On 5G/LTE cellular, expected LTE HTTPS Private Cloud URL");
         }
 

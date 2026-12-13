@@ -12,11 +12,11 @@ Runs in BOTH roles seamlessly from one module:
    over authenticated Ed25519 SSH by `devman-pi-sensor-stream.service` with
    automatic LAN -> Tailscale failover).
 
-2. CLIENT ROLE (`OpsBackend`) inside `field_ops_gui.py` on BOTH DEV-NODE & DEV-DAD:
+2. CLIENT ROLE (`OpsBackend`) inside `field_ops_gui.py` on BOTH DEV-NODE & DEV-BRAIN:
    - Tier 1 (Local Direct USB): On DEV-NODE natively, or for any radio plugged
-     directly into DEV-DAD's USB ports.
-   - Tier 2 (HTTP Live Sensor & Audio Stream `http://127.0.0.1:18443` — PRIMARY on DEV-DAD):
-     Sub-10ms live polling, live HTTP PCM audio piped straight into DEV-DAD's
+     directly into DEV-BRAIN's USB ports.
+   - Tier 2 (HTTP Live Sensor & Audio Stream `http://127.0.0.1:18443` — PRIMARY on DEV-BRAIN):
+     Sub-10ms live polling, live HTTP PCM audio piped straight into DEV-BRAIN's
      PipeWire speakers (`pw-play`/`play`/`aplay`) with live RMS signal meter,
      1-click `rtl_tcp://127.0.0.1:1234` raw IQ streaming for SDR++/GQRX/SatDump,
      and live RPC across all 8 DEV-NODE radios.
@@ -392,7 +392,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": str(exc)}, status=500)
 
     def _stream_sdr_audio(self, qs: dict[str, list[str]]) -> None:
-        """Tune DEV-NODE's RTL-SDR Blog V4 and stream raw s16le mono PCM directly to DEV-DAD's speakers."""
+        """Tune DEV-NODE's RTL-SDR Blog V4 and stream raw s16le mono PCM directly to DEV-BRAIN's speakers."""
         try:
             freq_mhz = float((qs.get("freq") or ["101.5"])[0])
             mode = str((qs.get("mode") or ["wbfm"])[0]).lower()
@@ -448,7 +448,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
                     "freq_mhz": round(freq_mhz, 4),
                     "mode": mode,
                     "rate_hz": rate_hz,
-                    "label": f"{label} (Streaming to DEV-DAD)",
+                    "label": f"{label} (Streaming to DEV-BRAIN)",
                     "started_at": sdr_ops.utc_iso(),
                 },
                 indent=2,
@@ -510,7 +510,7 @@ class BridgeHandler(BaseHTTPRequestHandler):
 
 
 # ==============================================================================
-# PART 2: UNIFIED CLIENT (OpsBackend) FOR FIELD OPS GUI ON DEV-NODE & DEV-DAD
+# PART 2: UNIFIED CLIENT (OpsBackend) FOR FIELD OPS GUI ON DEV-NODE & DEV-BRAIN
 # ==============================================================================
 
 
@@ -1128,7 +1128,7 @@ class OpsBackend:
         return res_loc
 
     def _start_http_audio_stream(self, freq_mhz: float, mode: str, squelch: int, label: str) -> dict[str, Any]:
-        """Connect to DEV-NODE http://127.0.0.1:18443/sdr/stream and play raw PCM straight to DEV-DAD speakers."""
+        """Connect to DEV-NODE http://127.0.0.1:18443/sdr/stream and play raw PCM straight to DEV-BRAIN speakers."""
         qs = urllib.parse.urlencode(
             {
                 "freq": f"{freq_mhz:.4f}",
@@ -1446,7 +1446,7 @@ class OpsBackend:
         if self.is_device_local("rtlsdr_v4"):
             self.release_sdr(reset_biast_if_unused=False)
             return sdr_ops.launch_gui_app(app_key)
-        # When running on DEV-DAD with RTL-SDR on DEV-NODE: start rtl_tcp://127.0.0.1:1234 automatically
+        # When running on DEV-BRAIN with RTL-SDR on DEV-NODE: start rtl_tcp://127.0.0.1:1234 automatically
         # if the Pro SDR app exists locally, else open it on DEV-NODE's Wayland display!
         rtcp = self.start_rtltcp(port=1234)
         res_loc = sdr_ops.launch_gui_app(app_key)

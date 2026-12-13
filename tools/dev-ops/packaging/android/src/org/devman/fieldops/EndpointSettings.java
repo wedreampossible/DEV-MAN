@@ -19,13 +19,13 @@ final class EndpointSettings {
     static final String DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
     static final String DEFAULT_NAS_URL = "http://127.0.0.1:18445";
     static final String DEFAULT_AURGA_LAN_URL = "http://dev-router.lan:18480";
-    static final String DEFAULT_AURGA_LTE_URL = "https://dev-node.example.ts.net:8448";
-    static final String DEFAULT_AURGA_STREAM_LTE = "dev-node.example.ts.net:36459";
+    static final String DEFAULT_AURGA_LTE_URL = "https://dev-node.example.invalid:8448";
+    static final String DEFAULT_AURGA_STREAM_LTE = "dev-node.example.invalid:36459";
     static final String DEFAULT_UPDATE_LAN_URL = "http://updates.dev-router.lan:18488";
-    static final String DEFAULT_UPDATE_LTE_URL = "https://dev-node.example.ts.net:8488";
-    static final String DEFAULT_UPDATE_TS_HTTP_URL = "http://dev-node.example.ts.net:18488";
+    static final String DEFAULT_UPDATE_LTE_URL = "https://dev-node.example.invalid:8488";
+    static final String DEFAULT_UPDATE_TS_HTTP_URL = "http://dev-node.example.invalid:18488";
     static final String DEFAULT_BROWSER_KVM_LAN_URL = "http://updates.dev-router.lan:18488/kvm";
-    static final String DEFAULT_BROWSER_KVM_LTE_URL = "https://dev-node.example.ts.net:8488/kvm";
+    static final String DEFAULT_BROWSER_KVM_LTE_URL = "https://dev-node.example.invalid:8488/kvm";
 
     private EndpointSettings() {
     }

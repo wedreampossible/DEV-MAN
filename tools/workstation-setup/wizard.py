@@ -2,11 +2,11 @@
 """DEV-MAN Workstation Setup (v1.3.3) — Click-Only Graphical Bootstrap Wizard.
 
 Zero-terminal workstation setup for:
-  - DEV-DAD  : x86_64 ASUS RTX 5080 (~16 GB VRAM) — Primary Drive publisher, 12B-20B CUDA Ollama tier
+  - DEV-BRAIN  : x86_64 ASUS RTX 5080 (~16 GB VRAM) — Primary Drive publisher, 12B-20B CUDA Ollama tier
   - DEV-NAS  : x86_64 Intel NUC11PAHi5 (Core i5-1135G7, Intel Iris Xe iGPU, 16 GB RAM) — Pull-Only Replica,
-               skips NVIDIA CUDA cleanly & routes Lumo Code + DEV-OPS to DEV-DAD :11434 RTX 5080 & DEV-NODE :18443
-  - DEV-SON  : x86_64 ASUS RTX 3070 Ti (8 GB VRAM) — Pull-Only Replica, 7B-9B 8 GB CUDA Ollama tier
-               + Tailscale private access to DEV-DAD :11434 RTX 5080 models & DEV-NODE :18443 8-radio stream
+               skips NVIDIA CUDA cleanly & routes Lumo Code + DEV-OPS to DEV-BRAIN :11434 RTX 5080 & DEV-NODE :18443
+  - DEV-HEART  : x86_64 ASUS RTX 3070 Ti (8 GB VRAM) — Pull-Only Replica, 7B-9B 8 GB CUDA Ollama tier
+               + Tailscale private access to DEV-BRAIN :11434 RTX 5080 models & DEV-NODE :18443 8-radio stream
   - DEV-NODE : aarch64 Raspberry Pi 5 (8 GB RAM) — LAN/Off-Grid 8-radio workbench, Pull-Only Replica
 
 Enforces single-publisher Google Drive safety (scope = drive.readonly on replica PCs,
@@ -52,7 +52,7 @@ Applies to `Codex`, `Antigravity`, `ChatGPT`, `Gemini`, and `Muse` on every work
 2. **One GUI Click Only When Security Requires Human Action (`OK` / `Download` / `Login`):**
    - For root elevation: try passwordless `sudo -n` first; otherwise trigger `pkexec` or a native GUI dialog (`kdialog` / `zenity`).
    - For account sign-in or downloads: open and focus the exact browser page and poll localhost loopback or `~/Downloads/` automatically.
-3. **Preserve Workstation Safety Guardrails:** Keep the primary `DEV-DAD` workstation as the sole Google Drive snapshot publisher (`gdrive:` stays `drive.readonly` on replica workstations like `DEV-SON` and `DEV-NODE` with zero `devman-drive-backup.*` units), never leak or copy tokens/passwords/secrets, and keep feature work on dedicated Git branches.
+3. **Preserve Workstation Safety Guardrails:** Keep the primary `DEV-BRAIN` workstation as the sole Google Drive snapshot publisher (`gdrive:` stays `drive.readonly` on replica workstations like `DEV-HEART` and `DEV-NODE` with zero `devman-drive-backup.*` units), never leak or copy tokens/passwords/secrets, and keep feature work on dedicated Git branches.
 """.strip()
 
 SENSITIVE_RE = re.compile(
@@ -95,7 +95,7 @@ def _tailscale_cmd() -> list[str] | None:
 
 
 def discover_tailscale_fleet_endpoints() -> dict[str, str]:
-    """Discover private Tailscale IPv4 endpoints for DEV-DAD (:11434) and DEV-NODE (:18443) dynamically."""
+    """Discover private Tailscale IPv4 endpoints for DEV-BRAIN (:11434) and DEV-NODE (:18443) dynamically."""
     endpoints: dict[str, str] = {}
     ts_cmd = _tailscale_cmd()
     if not ts_cmd:
@@ -120,7 +120,7 @@ def discover_tailscale_fleet_endpoints() -> dict[str, str]:
         if not ips:
             continue
         ip4 = ips[0]
-        if any(tok in hn or tok in dns for tok in ("dev-dad", "dev-cloud", "box")) and "dad_ollama_url" not in endpoints:
+        if any(tok in hn or tok in dns for tok in ("dev-brain", "dev-dad", "dev-cloud", "box")) and "dad_ollama_url" not in endpoints:
             endpoints["dad_ts_ip"] = ip4
             endpoints["dad_ollama_url"] = f"http://{ip4}:11434"
         if any(tok in hn or tok in dns for tok in ("raspberrypi", "dev-node", "devnode")) and "node_bridge_url" not in endpoints:
@@ -161,7 +161,7 @@ def configure_fleet_stream_and_field_ops(
     _write_inplace_preserve_inode(env_file, env_body, 0o600)
     log(
         f"Configured private fleet endpoints (DEV-NODE stream: {bridge_url} · "
-        f"DEV-DAD RTX 5080 Ollama: {dad_ollama} · DEV-NAS vault: {nas_bridge})."
+        f"DEV-BRAIN RTX 5080 Ollama: {dad_ollama} · DEV-NAS vault: {nas_bridge})."
     )
 
     is_arm = arch.lower() in ("aarch64", "arm64")
@@ -293,7 +293,7 @@ def discover_dev_cloud_url(home: Path | None = None) -> str:
 
 
 def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
-    """Select the VRAM-aware Ollama tier for DEV-DAD, DEV-NAS (Intel Iris Xe), DEV-SON (RTX 3070 Ti), or DEV-NODE."""
+    """Select the VRAM-aware Ollama tier for DEV-BRAIN, DEV-NAS (Intel Iris Xe), DEV-HEART (RTX 3070 Ti), or DEV-NODE."""
     max_vram_mib = max((int(g.get("vram_mib") or 0) for g in gpus), default=0)
     if arch.lower() in ("aarch64", "arm64"):
         return {
@@ -311,7 +311,7 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
         return {
             "id": "dev-nas-iris-xe",
             "fleet_role": "DEV-NAS",
-            "label": "DEV-NAS Intel Iris Xe / Integrated GPU Tier (CUDA Skipped -> Remote DEV-DAD RTX 5080 :11434)",
+            "label": "DEV-NAS Intel Iris Xe / Integrated GPU Tier (CUDA Skipped -> Remote DEV-BRAIN RTX 5080 :11434)",
             "default_model": "qwen3.5:9b",
             "recommended_models": ["gpt-oss:20b", "qwen3.5:9b", "gemma4:12b"],
             "context_window": 32768,
@@ -322,8 +322,8 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
     if max_vram_mib >= 15000:
         return {
             "id": "dev-dad-16gb",
-            "fleet_role": "DEV-DAD",
-            "label": "DEV-DAD 16 GB+ CUDA Ollama Tier (12B-14B Q4_K_M)",
+            "fleet_role": "DEV-BRAIN",
+            "label": "DEV-BRAIN 16 GB+ CUDA Ollama Tier (12B-14B Q4_K_M)",
             "default_model": "gemma4:12b",
             "recommended_models": ["gemma4:12b", "mimo-v2.6:9b", "huihui_ai/qwen3-abliterated:14b"],
             "context_window": 32768,
@@ -332,8 +332,8 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
     if 7500 <= max_vram_mib <= 12000:
         return {
             "id": "dev-son-8gb",
-            "fleet_role": "DEV-SON",
-            "label": "DEV-SON RTX 3070 Ti / 8 GB CUDA Ollama Tier (7B-9B Q4_K_M)",
+            "fleet_role": "DEV-HEART",
+            "label": "DEV-HEART RTX 3070 Ti / 8 GB CUDA Ollama Tier (7B-9B Q4_K_M)",
             "default_model": "mimo-v2.6:9b",
             "recommended_models": ["mimo-v2.6:9b", "qwen2.5-coder:7b", "llama3.1:8b"],
             "context_window": 16384,
@@ -342,7 +342,7 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
     if max_vram_mib > 12000:
         return {
             "id": "rtx-12gb",
-            "fleet_role": "DEV-SON",
+            "fleet_role": "DEV-HEART",
             "label": "RTX 12 GB CUDA Ollama Tier (9B-12B Q4_K_M)",
             "default_model": "mimo-v2.6:9b",
             "recommended_models": ["mimo-v2.6:9b", "gemma4:12b"],
@@ -351,7 +351,7 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
         }
     return {
         "id": "compact-gpu",
-        "fleet_role": "DEV-SON",
+        "fleet_role": "DEV-HEART",
         "label": "Compact GPU Ollama Tier (< 8 GB VRAM)",
         "default_model": "qwen2.5-coder:3b",
         "recommended_models": ["qwen2.5-coder:3b"],
@@ -804,7 +804,7 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
         "model": prof["default_model"],
         "context_window": int(prof["context_window"]),
     }
-    if fleet_ep.get("dad_ollama_url") and prof.get("fleet_role") != "DEV-DAD":
+    if fleet_ep.get("dad_ollama_url") and prof.get("fleet_role") != "DEV-BRAIN":
         prov_map["dev-dad-rtx5080"] = {
             "base_url": f"{fleet_ep['dad_ollama_url']}/v1",
             "model": "gpt-oss:20b",
@@ -1123,7 +1123,7 @@ def pull_verify_and_restore(log: Callable[[str], None], projects_root: Path, hw:
 
     devman_dir = projects_root / "DEV-MAN"
     prof = hw.get("ollama_profile") or select_ollama_profile(hw.get("arch", platform.machine()), hw.get("gpus", []))
-    if prof.get("fleet_role") != "DEV-DAD" and shutil.which("systemctl"):
+    if prof.get("fleet_role") != "DEV-BRAIN" and shutil.which("systemctl"):
         for unit in ("devman-drive-backup.timer", "devman-drive-backup.service"):
             if (home / ".config" / "systemd" / "user" / unit).exists():
                 run_cmd(["systemctl", "--user", "disable", "--now", unit], timeout=10)

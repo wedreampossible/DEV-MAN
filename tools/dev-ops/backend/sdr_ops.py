@@ -1133,7 +1133,7 @@ def run_spectrum_sweep(start_mhz: float = 88.0, stop_mhz: float = 108.0, bin_hz:
 
 
 def start_rtl_tcp(port: int = 1234) -> dict[str, Any]:
-    """Start rtl_tcp on 127.0.0.1:<port> via exclusive arbiter so remote Pro SDR apps (DEV-DAD) get raw IQ."""
+    """Start rtl_tcp on 127.0.0.1:<port> via exclusive arbiter so remote Pro SDR apps (DEV-BRAIN) get raw IQ."""
     usb = find_rtlsdr_usb()
     if not usb["detected"]:
         return {"ok": False, "error": "RTL-SDR Blog V4 is not plugged into USB."}

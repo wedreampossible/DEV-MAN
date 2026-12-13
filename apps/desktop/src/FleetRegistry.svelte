@@ -132,8 +132,16 @@
     return fallback;
   }
 
-  function effectiveHostStatus(id: string, fallback: EvidenceStatus): EvidenceStatus {
-    return overrides.hosts?.[id]?.status || fallback;
+  // Keep evidence collected under the original per-machine keys.
+  const legacyHostIds: Record<string, string> = {
+    'dev-brain': 'dev-dad',
+    'dev-heart': 'dev-son',
+  };
+
+  function hostOverride(id: string) {
+    const hosts = overrides.hosts;
+    const legacyId = legacyHostIds[id];
+    return legacyId ? { ...hosts?.[legacyId], ...hosts?.[id] } : hosts?.[id];
   }
 
   function badgeClass(st: EvidenceStatus): string {
@@ -324,8 +332,8 @@
     </div>
     <div class="card-grid host-grid">
       {#each FLEET_HOSTS as host}
-        {@const st = effectiveHostStatus(host.id, host.defaultStatus)}
-        {@const ov = overrides.hosts?.[host.id]}
+        {@const ov = hostOverride(host.id)}
+        {@const st = ov?.status ?? host.defaultStatus}
         <article class="fleet-card">
           <div class="card-top">
             <h3>{host.name}</h3>

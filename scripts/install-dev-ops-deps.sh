@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Idempotent DEV-OPS Full Hardware, SDR, Packet, GPS & MCU Toolchain Installer
-# Supports x86_64 Ubuntu/Kubuntu (DEV-DAD / DEV-SON) and aarch64 Debian/Raspberry Pi OS (DEV-NODE).
+# Supports x86_64 Ubuntu/Kubuntu (DEV-BRAIN / DEV-HEART) and aarch64 Debian/Raspberry Pi OS (DEV-NODE).
 set -euo pipefail
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"

@@ -10,10 +10,10 @@ The documented Alpha 1A suite passes: 35 tests, zero failures, successful fronte
 
 ## Repository baseline
 
-Repository root: /home/box55/DEV-MAN/10_build/devman (confirmed with git rev-parse --show-toplevel).
+Repository root: ~/DEV-MAN/10_build/devman (confirmed with git rev-parse --show-toplevel).
 Branch: alpha1a-projects. Starting commit: 115d50e973c30b46297161591e832993d079d76b.
 Existing checkpoints: 115d50e (interactive navigation/eight previews), 33c383a (native foundation); no prior Alpha 1A implementation commit existed. Version is 0.1.0 across Cargo workspace, frontend package and Tauri configuration.
-Existing repository documents: docs/FOUNDATION-SCOPE.md is the historical foundation scope, not current Alpha acceptance; PROJECT-STATE.md records CP003A foundation, Alpha 1A, approvals and runtime correction. docs/README.md and tests/README.md were placeholders. The accepted CP003A source is preserved under /home/box55/DEV-MAN/70_evidence/test-results/STEP41A-CP003A-stzzg7l4/source and was read only.
+Existing repository documents: docs/FOUNDATION-SCOPE.md is the historical foundation scope, not current Alpha acceptance; PROJECT-STATE.md records CP003A foundation, Alpha 1A, approvals and runtime correction. docs/README.md and tests/README.md were placeholders. The accepted CP003A source is preserved under ~/DEV-MAN/70_evidence/test-results/STEP41A-CP003A-stzzg7l4/source and was read only.
 
 Starting working-tree status (directory entries include untracked implementation files):
 
@@ -104,7 +104,7 @@ WILKO reports that DEV-MAN v0.1.0 launched on Kubuntu, ONEPLUS and DEV-MAN STUDI
 
 ## Artifacts and toolchain
 
-Executable: /home/box55/DEV-MAN/10_build/devman/target/release/devman-desktop.
+Executable: ~/DEV-MAN/10_build/devman/target/release/devman-desktop.
 Current frontend JS/CSS were decompressed from Tauri codegen and compared byte-for-byte with dist, then their encoded bytes located in the release executable. Embedded HTML references the current JS asset. This verifies inclusion, not independent GUI execution.
 
 SHA-256 (also in docs/alpha1a/SHA256SUMS; build artifacts are not committed):

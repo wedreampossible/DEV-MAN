@@ -39,8 +39,8 @@ export interface CliPromptTemplate {
 
 export const FLEET_HOSTS: FleetHostProfile[] = [
   {
-    id: 'dev-dad',
-    name: 'DEV-DAD',
+    id: 'dev-brain',
+    name: 'DEV-BRAIN',
     hardware: 'ASUS ROG Strix G16 G615LW · Intel Core Ultra 9 275HX · 62 GiB RAM · RTX 5080 Mobile (16 GB VRAM)',
     os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma Wayland)',
     role: 'Primary studio workstation, DEV-CLOUD host, local RTX 5080 Ollama host (5 models, 127.0.0.1:11434 + tailnet-only), Muse + Antigravity Desktop/CLI + Lumo + Copilot + Codex workbench, and full DEV-OPS / ESP32 / Android workbench. Machine disk and mount details stay in local overrides.',
@@ -52,7 +52,7 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     name: 'DEV-NAS',
     hardware: 'Intel NUC11PAHi5 · 11th Gen Core i5-1135G7 · Intel Iris Xe Graphics · 16 GB RAM · 233 GiB ext4 SSD + 874 GiB /srv/dev-nas Vault',
     os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma Wayland)',
-    role: 'Always-on Pull-Only Google Drive replica, 874 GiB /srv/dev-nas vault, DEV-OPS :18443 live 8-radio stream + DEV-DAD :11434 RTX 5080 AI viewer (Intel Iris Xe integrated-GPU profile via devman-workstation-setup v1.3.3 — skips local CUDA), Jellyfin QuickSync streamer (:8096), MiniDLNA (:8200), Aria2/AriaNg + qBittorrent download manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV vault (:8088), Nextcloud Hub (:8444) + 5 tailnet-only Tailscale Serve HTTPS tunnels, OpenWrt DEV-ROUTER controller, Android Platform Tools 36.0.0 + SDK + scrcpy 5.1 build station, and :18445 health bridge.',
+    role: 'Always-on Pull-Only Google Drive replica, 874 GiB /srv/dev-nas vault, DEV-OPS :18443 live 8-radio stream + DEV-BRAIN :11434 RTX 5080 AI viewer (Intel Iris Xe integrated-GPU profile via devman-workstation-setup v1.3.3 — skips local CUDA), Jellyfin QuickSync streamer (:8096), MiniDLNA (:8200), Aria2/AriaNg + qBittorrent download manager (:6800/:6880/:8085), SMB/NFSv4/SFTP/FileBrowser/WebDAV vault (:8088), Nextcloud Hub (:8444) + 5 tailnet-only Tailscale Serve HTTPS tunnels, OpenWrt DEV-ROUTER controller, Android Platform Tools 36.0.0 + SDK + scrcpy 5.1 build station, and :18445 health bridge.',
     syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 devman-drive-backup.* upload timers). External media drives are inspected read-only and never formatted or repartitioned; endpoints and secrets live strictly in local 0600 config files.',
     defaultStatus: 'DONE',
   },
@@ -66,11 +66,11 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     defaultStatus: 'DONE',
   },
   {
-    id: 'dev-son',
-    name: 'DEV-SON',
+    id: 'dev-heart',
+    name: 'DEV-HEART',
     hardware: 'ASUS ROG Zephyrus M16 GU603ZW · Intel Core i9-12900H (20 threads) · 39 GiB RAM · RTX 3070 Ti (8 GB VRAM)',
     os: 'Kubuntu 26.04.1 LTS (x86_64, KDE Plasma 6.6.7 Wayland)',
-    role: 'Enrolled secondary AI & Android build workstation on 2.5G Switch + 40G Thunderbolt 4 USB-C fabric to DEV-DAD, local RTX 3070 Ti Ollama (:11436 peer bridge, qwen2.5-coder:7b), signed-in AURGA Viewer Private Cloud KVM client, and dual-phone ADB build station.',
+    role: 'Enrolled secondary AI & Android build workstation on 2.5G Switch + 40G Thunderbolt 4 USB-C fabric to DEV-BRAIN, local RTX 3070 Ti Ollama (:11436 peer bridge, qwen2.5-coder:7b), signed-in AURGA Viewer Private Cloud KVM client, and dual-phone ADB build station.',
     syncRule: 'Pull-Only Drive replica (scope = drive.readonly, 0 duplicate Drive snapshot timers). Protects Little Guy projects and local 0600/0700 private vaults.',
     defaultStatus: 'DONE',
   },
@@ -88,7 +88,7 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
     name: 'OnePlus 15 (LTE + Tailscale Fleet Companion)',
     hardware: 'OnePlus 15 (CPH2749 / OP611FL1 · Android 16 · Kernel 6.12 GKI · Active Slot A)',
     os: 'Android 16 + official Tailscale VPN + Nextcloud + DEV-APP v2.5.0 + DEV-NET Mobile v0.3.1 + AURGA Viewer v2.3.1.45',
-    role: 'Verified cellular 5G/LTE + Tailscale and DEV-ROUTER-5ghz Wi-Fi flagship phone proven end-to-end (0 Wi-Fi / 0 adb reverse over 5G/LTE) against Self-Hosted AURGA Private Cloud (:8448), DEV-ROUTER SHA-256 Self-Update Hub (:8488), DEV-NAS Nextcloud Hub, DEV-NODE :18443, and DEV-DAD RTX 5080 :11434.',
+    role: 'Verified cellular 5G/LTE + Tailscale and DEV-ROUTER-5ghz Wi-Fi flagship phone proven end-to-end (0 Wi-Fi / 0 adb reverse over 5G/LTE) against Self-Hosted AURGA Private Cloud (:8448), DEV-ROUTER SHA-256 Self-Update Hub (:8488), DEV-NAS Nextcloud Hub, DEV-NODE :18443, and DEV-BRAIN RTX 5080 :11434.',
     syncRule: 'Read-only preflight metadata and phone backups stay strictly local in ~/.config/devman/ (0600) and ~/Phone-Backups (0700, DO-NOT-SYNC) and NEVER sync to Git, Drive, or DEV-CLOUD. Play Integrity spoofing permanently excluded.',
     defaultStatus: 'DONE',
   },
@@ -99,7 +99,7 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     id: 'aurga-kvm-update-hub',
     name: 'AURGA Private KVM & DEV-ROUTER Self-Update Hub',
     category: 'Self-Hosted KVM & OTA Hub',
-    summary: 'Self-hosted AURGA Private Cloud (aurgatech/webserver native ARM64 on DEV-NODE :18480 LAN / :8448 5G-LTE Tailscale Serve) + DEV-ROUTER SHA-256 Update & Release Hub (:18488 LAN / :8488 5G-LTE), pre-signed AURGA Viewer on DEV-SON & DEV-DAD, and 1-tap OTA self-updates inside DEV-APP v2.5.0 & DEV-NET Mobile v0.3.1.',
+    summary: 'Self-hosted AURGA Private Cloud (aurgatech/webserver native ARM64 on DEV-NODE :18480 LAN / :8448 5G-LTE Tailscale Serve) + DEV-ROUTER SHA-256 Update & Release Hub (:18488 LAN / :8488 5G-LTE), pre-signed AURGA Viewer on DEV-HEART & DEV-BRAIN, and 1-tap OTA self-updates inside DEV-APP v2.5.0 & DEV-NET Mobile v0.3.1.',
     safetyNote: 'Strictly private LAN + tailnet-only HTTPS (0 public Tailscale Funnel, 0 external SMTP/cloud dependency). Local SQLite database (0700) and 0600 login cards never sync to Git or Drive.',
     defaultStatus: 'DONE',
     detectKey: 'aurga_viewer',
@@ -145,7 +145,7 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     folderKey: 'esp32_portable_folder',
     folderLabel: 'Open Portable Folder',
     details: [
-      'DONE on DEV-DAD: 68 tests passing; first real CYD "LITTLE GUY" verified full backup stored only in ~/ESP32-Backups (0700, DO-NOT-SYNC)',
+      'DONE on DEV-BRAIN: 68 tests passing; first real CYD "LITTLE GUY" verified full backup stored only in ~/ESP32-Backups (0700, DO-NOT-SYNC)',
       'DONE: native ARM64 install on DEV-NODE (esp32br 1.0.0, esptool 5.7.0, 68/68 tests, local ~/ESP32-Backups 0700). PENDING: first ESP32-S3 / ESP32-C5 board backups',
       'Clean source archive only (no device .bin dumps) may be staged in the private Google Drive backup',
     ],
@@ -154,7 +154,7 @@ export const FLEET_TOOLS: FleetToolEntry[] = [
     id: 'esp32-devcloud-sync',
     name: 'ESP32-to-DEV-CLOUD Sync',
     category: 'Paused / Parked',
-    summary: 'PENDING / BLOCKED-BY-ON-HOLD: ESP32 Backup & Recovery portable/source sync into DEV-CLOUD Nextcloud is not DONE because collaborator (Guy) setup is paused by the owner. The local portable folder on DEV-DAD stays intact; only the clean source archive belongs in the private Google Drive backup.',
+    summary: 'PENDING / BLOCKED-BY-ON-HOLD: ESP32 Backup & Recovery portable/source sync into DEV-CLOUD Nextcloud is not DONE because collaborator (Guy) setup is paused by the owner. The local portable folder on DEV-BRAIN stays intact; only the clean source archive belongs in the private Google Drive backup.',
     safetyNote: 'ON HOLD - do not advance Guy setup, do not touch ~/DEV-CLOUD local doc edits, and never place device flash dumps in DEV-CLOUD, Git, or Drive project folders.',
     defaultStatus: 'ON HOLD',
   },
@@ -264,15 +264,15 @@ export const CLI_PROMPT_TEMPLATES: CliPromptTemplate[] = [
     number: 1,
     title: 'Verify DEV-OPS Drive Backup, aarch64 Sync & Phone Tailscale Connection',
     person: 'Owner',
-    device: 'DEV-DAD (x86_64) + DEV-NODE (Pi 5 arm64) + OnePlus 7 Pro (GM1911)',
+    device: 'DEV-BRAIN (x86_64) + DEV-NODE (Pi 5 arm64) + OnePlus 7 Pro (GM1911)',
     app: 'DEV-OPS + Google Drive Backup + Tailscale',
     folder: '~/DEV-MAN and ~/DEV-NODE-Field-Data',
-    pasteTarget: 'Antigravity CLI or Muse CLI on DEV-DAD',
+    pasteTarget: 'Antigravity CLI or Muse CLI on DEV-BRAIN',
     body: `Person: Owner
-Device: DEV-DAD (x86_64) + DEV-NODE (Pi 5 arm64) + OnePlus 7 Pro (GM1911)
+Device: DEV-BRAIN (x86_64) + DEV-NODE (Pi 5 arm64) + OnePlus 7 Pro (GM1911)
 App: DEV-OPS + Google Drive Backup + Tailscale
 Folder: ~/DEV-MAN and ~/DEV-NODE-Field-Data
-Paste Target: Antigravity CLI or Muse CLI on DEV-DAD
+Paste Target: Antigravity CLI or Muse CLI on DEV-BRAIN
 
 Mandatory Operating Rules:
 - Check pgrep -af 'muse|agy|rclone|devman-drive-backup' first (one mutating agent per repo; wait if rclone is uploading).
@@ -283,8 +283,8 @@ Mandatory Operating Rules:
 
 Verification Loop (Watch -> Fix/Retry -> Confirm):
 1. Verify devman-drive-backup.service (Result=success), devman-drive-status, verify_backups.py across all 7 groups (0 errors, 0 omissions), and rclone lsf on Google Drive.
-2. Verify DEV-DAD and DEV-NODE share the identical clean origin/main commit, DEV-OPS-aarch64.AppImage SHA-256 matches SHA256SUMS.txt on both hosts, and --smoke-test exits 0 on DEV-NODE.
-3. Remove all adb reverse rules (adb reverse --remove-all) on OnePlus 7 Pro, confirm tailscale serve on DEV-NODE is tailnet-only (0 Funnel), verify phone-side ping + curl to DEV-NODE :18443/health and DEV-DAD :11434/api/tags over pure Tailscale, force-stop + relaunch DEV-OPS to prove saved Tailscale endpoint fields survive (v2.3.2+), capture a phone screenshot showing 8/8 live radios with 0 logcat crashes.
+2. Verify DEV-BRAIN and DEV-NODE share the identical clean origin/main commit, DEV-OPS-aarch64.AppImage SHA-256 matches SHA256SUMS.txt on both hosts, and --smoke-test exits 0 on DEV-NODE.
+3. Remove all adb reverse rules (adb reverse --remove-all) on OnePlus 7 Pro, confirm tailscale serve on DEV-NODE is tailnet-only (0 Funnel), verify phone-side ping + curl to DEV-NODE :18443/health and DEV-BRAIN :11434/api/tags over pure Tailscale, force-stop + relaunch DEV-OPS to prove saved Tailscale endpoint fields survive (v2.3.2+), capture a phone screenshot showing 8/8 live radios with 0 logcat crashes.
 4. Report in plain words with exact evidence and explicitly confirm: "Nothing flashed, wiped, formatted, or deleted."`,
   },
   {
@@ -292,15 +292,15 @@ Verification Loop (Watch -> Fix/Retry -> Confirm):
     number: 2,
     title: 'Finish OnePlus 7 Pro Kali NetHunter Final Local Sweep (Tools, Services, Wi-Fi, Bluetooth, HID, Apps & KeX)',
     person: 'Owner',
-    device: 'OnePlus 7 Pro (GM1911 / guacamole) connected to DEV-DAD',
+    device: 'OnePlus 7 Pro (GM1911 / guacamole) connected to DEV-BRAIN',
     app: 'Kali NetHunter + KeX + USB HID + External Display',
     folder: '/data/local/nhsystem/kali-arm64 (on phone) and ~/Development Library',
-    pasteTarget: 'Muse CLI or Antigravity CLI on DEV-DAD',
+    pasteTarget: 'Muse CLI or Antigravity CLI on DEV-BRAIN',
     body: `Person: Owner
-Device: OnePlus 7 Pro (GM1911 / guacamole) connected to DEV-DAD
+Device: OnePlus 7 Pro (GM1911 / guacamole) connected to DEV-BRAIN
 App: Kali NetHunter + KeX + USB HID + External Display
 Folder: /data/local/nhsystem/kali-arm64 (on phone) and ~/Development Library
-Paste Target: Muse CLI or Antigravity CLI on DEV-DAD
+Paste Target: Muse CLI or Antigravity CLI on DEV-BRAIN
 
 Mandatory Operating Rules:
 - Check pgrep -af 'muse|agy|rclone' first (one mutating agent per repo).
@@ -322,15 +322,15 @@ Test & Fix Loop (background watcher + Watch -> Fix/Retry -> Verify; safe local t
     number: 3,
     title: 'Finish Android Prep & Build DEV-RESTORE (~/DEV-RESTORE) + First Complete Read-Only Phone Backup',
     person: 'Owner',
-    device: 'DEV-DAD (x86_64) + OnePlus 7 Pro (GM1911 / guacamole)',
+    device: 'DEV-BRAIN (x86_64) + OnePlus 7 Pro (GM1911 / guacamole)',
     app: 'DEV-RESTORE (PySide6 GUI + devrestore CLI)',
     folder: '~/DEV-RESTORE (source), ~/Android-Backups (0700, never sync), ~/Android-Firmware',
-    pasteTarget: 'Muse CLI or Antigravity CLI on DEV-DAD',
+    pasteTarget: 'Muse CLI or Antigravity CLI on DEV-BRAIN',
     body: `Person: Owner
-Device: DEV-DAD (x86_64) + OnePlus 7 Pro (GM1911 / guacamole)
+Device: DEV-BRAIN (x86_64) + OnePlus 7 Pro (GM1911 / guacamole)
 App: DEV-RESTORE (PySide6 GUI + devrestore CLI)
 Folder: ~/DEV-RESTORE (source), ~/Android-Backups (0700, never sync), ~/Android-Firmware
-Paste Target: Muse CLI or Antigravity CLI on DEV-DAD
+Paste Target: Muse CLI or Antigravity CLI on DEV-BRAIN
 
 Mandatory Operating Rules:
 - Check pgrep -af 'muse|agy|rclone' first (one mutating agent per repo).
@@ -358,15 +358,15 @@ Build, Test & Verify Loop (background watcher + fix/retry up to 10 cycles, regre
     number: 4,
     title: 'First Ventoy Multi-ISO USB Stick Setup (After Owner Selects Target USB Stick)',
     person: 'Owner',
-    device: 'DEV-DAD (x86_64) + Owner-Selected Removable USB Flash Drive',
+    device: 'DEV-BRAIN (x86_64) + Owner-Selected Removable USB Flash Drive',
     app: 'Ventoy 1.1.19 (~/Applications/Ventoy)',
     folder: '~/Applications/Ventoy and mounted removable USB partition',
-    pasteTarget: 'Antigravity CLI or Muse CLI on DEV-DAD (ONLY after USB stick is plugged in)',
+    pasteTarget: 'Antigravity CLI or Muse CLI on DEV-BRAIN (ONLY after USB stick is plugged in)',
     body: `Person: Owner
-Device: DEV-DAD (x86_64) + Owner-Selected Removable USB Flash Drive
+Device: DEV-BRAIN (x86_64) + Owner-Selected Removable USB Flash Drive
 App: Ventoy 1.1.19 (~/Applications/Ventoy)
 Folder: ~/Applications/Ventoy and mounted removable USB partition
-Paste Target: Antigravity CLI or Muse CLI on DEV-DAD (ONLY after USB stick is plugged in)
+Paste Target: Antigravity CLI or Muse CLI on DEV-BRAIN (ONLY after USB stick is plugged in)
 
 Mandatory Operating Rules:
 - Check pgrep -af 'muse|agy|rclone' first.
@@ -385,15 +385,15 @@ Setup & Verification Loop:
     number: 5,
     title: 'First ESP32 Backup & Recovery (esp32br) Backups for ESP32-S3 & ESP32-C5 Boards',
     person: 'Owner',
-    device: 'DEV-DAD (x86_64) + Plugged-In ESP32-S3 / ESP32-C5 Boards',
+    device: 'DEV-BRAIN (x86_64) + Plugged-In ESP32-S3 / ESP32-C5 Boards',
     app: 'ESP32 Backup & Recovery (esp32br + Portable AppImage)',
     folder: '~/esp32-dev/ESP32-Backup-Recovery and ~/ESP32-Backups (0700 DO-NOT-SYNC)',
-    pasteTarget: 'Muse CLI or Antigravity CLI on DEV-DAD (when boards are plugged into DEV-DAD)',
+    pasteTarget: 'Muse CLI or Antigravity CLI on DEV-BRAIN (when boards are plugged into DEV-BRAIN)',
     body: `Person: Owner
-Device: DEV-DAD (x86_64) + Plugged-In ESP32-S3 / ESP32-C5 Boards
+Device: DEV-BRAIN (x86_64) + Plugged-In ESP32-S3 / ESP32-C5 Boards
 App: ESP32 Backup & Recovery (esp32br + Portable AppImage)
 Folder: ~/esp32-dev/ESP32-Backup-Recovery and ~/ESP32-Backups (0700 DO-NOT-SYNC)
-Paste Target: Muse CLI or Antigravity CLI on DEV-DAD (when boards are plugged into DEV-DAD)
+Paste Target: Muse CLI or Antigravity CLI on DEV-BRAIN (when boards are plugged into DEV-BRAIN)
 
 Mandatory Operating Rules:
 - Check pgrep -af 'muse|agy|rclone' first.
@@ -424,7 +424,7 @@ Paste Target: Antigravity CLI in Konsole on DEV-NAS
 Mandatory Operating Rules:
 - Check pgrep -af 'muse|agy|rclone|devman-drive-backup' first (one mutating agent per repo).
 - Scan hardware, OS, mounts, and installed tools BEFORE installing anything; use official Kubuntu/upstream sources + SHA-256 verification only.
-- STRICT PULL-ONLY REPLICA RULE: Configure Google Drive rclone strictly with scope = drive.readonly and 0 devman-drive-backup.* systemd units (DEV-DAD is the sole Google Drive publisher).
+- STRICT PULL-ONLY REPLICA RULE: Configure Google Drive rclone strictly with scope = drive.readonly and 0 devman-drive-backup.* systemd units (DEV-BRAIN is the sole Google Drive publisher).
 - NEVER format, wipe, repartition, erase, or delete anything on the internal 233 GiB ext4 SSD or external storage drives (<DEV_NAS_MEDIA>/... or /srv/dev-nas).
 - NEVER sync secrets, tokens, keys, ~/Phone-Backups (0700), ~/ESP32-Backups (0700), or MCU-Flash dumps. Keep Play Integrity spoofing permanently excluded.
 - Use literal statuses only: DONE, IN PROGRESS, PENDING, UNCONFIRMED, ON HOLD.
@@ -432,13 +432,13 @@ Mandatory Operating Rules:
 Enrollment & Verification Loop (Background Watcher + Watch -> Fix/Retry -> Confirm):
 1. Scan & Record Baseline First: Verify Intel NUC11PAHi5 (Core i5-1135G7, Intel Iris Xe integrated GPU — skip NVIDIA CUDA cleanly), 16 GB RAM, internal SSD free space (df -h /), read-only external disk status (lsblk -f, <DEV_NAS_MEDIA>/... and /srv/dev-nas without modifying partitions), OpenSSH server, and Tailscale status.
 2. Tailscale & Pull-Only Google Drive Replica: Verify Tailscale connection (tailnet-only, 0 public Funnel) and Pull-Only Google Drive mirror (rclone copy gdrive:DEV-MAN ~/Development\\ Library/Cloud\\ Backup with scope=drive.readonly; verify_backups.py 0 errors across all 7 groups; confirm 0 devman-drive-backup.* units).
-3. Intel Iris Xe Workstation Bootstrap (v1.3.3): Pull latest origin/main in ~/DEV-MAN (or install verified devman-workstation-setup_1.3.3_all.deb), skip CUDA requirements cleanly, and pre-wire Lumo Code + DEV-OPS to reach DEV-DAD's private Tailscale RTX 5080 (:11434) and DEV-NODE's private Tailscale 8-radio stream (:18443).
+3. Intel Iris Xe Workstation Bootstrap (v1.3.3): Pull latest origin/main in ~/DEV-MAN (or install verified devman-workstation-setup_1.3.3_all.deb), skip CUDA requirements cleanly, and pre-wire Lumo Code + DEV-OPS to reach DEV-BRAIN's private Tailscale RTX 5080 (:11434) and DEV-NODE's private Tailscale 8-radio stream (:18443).
 4. Build & Install Clean Fleet Apps + Local-Only 0700 Vaults:
    - Build & launch production Open DEV-MAN (--release) with embedded DEV-OPS, DEV-NAS, and Fleet & Tools Registry + validated "Open DEV-MAN" desktop icon.
    - Install standalone DEV-OPS (DEV-OPS-x86_64.AppImage, SHA-256 verified, --smoke-test RC=0) + "DEV-OPS" desktop icon.
    - Install clean ESP32 Backup & Recovery (esp32br 1.0.0 from verified source/AppImage, 68/68 pytest green, local-only ~/ESP32-Backups mode 0700 + DO-NOT-SYNC.txt, desktop icon + folder link).
    - Install clean DEV-RESTORE (~/DEV-RESTORE from verified DEV-RESTORE-source.tar.gz, 86/86 pytest green incl. Play Integrity exclusion, local-only ~/Phone-Backups mode 0700 + DO-NOT-SYNC.txt, "DEV-RESTORE" desktop icon + "DEV-RESTORE Folder" link).
-5. End-to-End Verification Gate: Prove svelte-check (0 errors/warnings), cargo test, 22/22 catalog tests, esp32br + devrestore pytest suites, live curl to DEV-NODE :18443/health (8/8 radios), DEV-DAD :11434/api/tags (5 RTX 5080 models), and local :18445/health NAS bridge all pass.
+5. End-to-End Verification Gate: Prove svelte-check (0 errors/warnings), cargo test, 22/22 catalog tests, esp32br + devrestore pytest suites, live curl to DEV-NODE :18443/health (8/8 radios), DEV-BRAIN :11434/api/tags (5 RTX 5080 models), and local :18445/health NAS bridge all pass.
 6. Report in plain words with exact versions, hashes, and mount space, and explicitly confirm: "Nothing flashed, wiped, formatted, or deleted."`,
   },
 ];

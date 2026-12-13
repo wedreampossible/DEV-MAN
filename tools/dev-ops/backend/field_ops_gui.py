@@ -653,7 +653,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         page.pack_start(
             make_guide_banner(
                 "Start here: Click 'Scan Everything Around Me' to check your home Wi-Fi safety, see nearby wireless devices, "
-                "and read a plain-English summary from your DEV-DAD RTX 5080 AI coach."
+                "and read a plain-English summary from your DEV-BRAIN RTX 5080 AI coach."
             ),
             False,
             False,
@@ -680,9 +680,9 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         top_grid.attach(self._make_summary_card("PLUGGED-IN GEAR", self.sum_gear_pill, self.sum_gear_val, self.sum_gear_sub), 2, 0, 1, 1)
 
         self.sum_ai_pill = make_pill("ACTIVE", "active")
-        self.sum_ai_val = Gtk.Label(label="Connecting to DEV-DAD...", xalign=0.0)
+        self.sum_ai_val = Gtk.Label(label="Connecting to DEV-BRAIN...", xalign=0.0)
         self.sum_ai_sub = Gtk.Label(label="RTX 5080 AI Coach", xalign=0.0)
-        top_grid.attach(self._make_summary_card("DEV-DAD RTX 5080 AI", self.sum_ai_pill, self.sum_ai_val, self.sum_ai_sub), 3, 0, 1, 1)
+        top_grid.attach(self._make_summary_card("DEV-BRAIN RTX 5080 AI", self.sum_ai_pill, self.sum_ai_val, self.sum_ai_sub), 3, 0, 1, 1)
 
         self.sum_pi_pill = make_pill("SAFE", "safe")
         self.sum_pi_val = Gtk.Label(label="Cool & Full Power", xalign=0.0)
@@ -713,7 +713,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         act_row.pack_start(self.btn_watchdog_now, False, False, 0)
         page.pack_start(act_row, False, False, 0)
 
-        # Main Two-Column Split: Left = Plain-English "What We Found" Cards, Right = Ask DEV-DAD AI Chat
+        # Main Two-Column Split: Left = Plain-English "What We Found" Cards, Right = Ask DEV-BRAIN AI Chat
         split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
         split.set_homogeneous(False)
 
@@ -771,13 +771,13 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
 
         split.pack_start(left_col, True, True, 0)
 
-        # Right Column: Ask DEV-DAD RTX 5080 AI Chat Panel
+        # Right Column: Ask DEV-BRAIN RTX 5080 AI Chat Panel
         right_col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
         right_col.get_style_context().add_class("card")
         right_col.set_size_request(470, -1)
 
         r_hdr = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        rt = Gtk.Label(label="Ask DEV-DAD RTX 5080 AI", xalign=0.0)
+        rt = Gtk.Label(label="Ask DEV-BRAIN RTX 5080 AI", xalign=0.0)
         rt.get_style_context().add_class("card-title")
         r_hdr.pack_start(rt, True, True, 0)
 
@@ -820,7 +820,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         self.lbl_chat_feed.set_markup(
             "<span foreground='#6df2d6' weight='bold'>AI Coach Ready</span>\n"
             "<span foreground='#b5c7dc'>Click any starter question above or ask your own question below. "
-            "Answers come straight from your DEV-DAD RTX 5080 in clear everyday English.</span>"
+            "Answers come straight from your DEV-BRAIN RTX 5080 in clear everyday English.</span>"
         )
         chat_inner.pack_start(self.lbl_chat_feed, True, True, 0)
         chat_sc.add(chat_inner)
@@ -1395,7 +1395,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         self.car_ts_pill = make_pill("SAFE", "safe")
         self.car_ts_val = Gtk.Label(label="Auto LAN → Tailscale Ready", xalign=0.0)
         self.car_ts_sub = Gtk.Label(label="Syncs automatically when back in range or on hotspot", xalign=0.0)
-        step_grid.attach(self._make_summary_card("STEP 2 · DEV-DAD RTX 5080 LINK", self.car_ts_pill, self.car_ts_val, self.car_ts_sub), 1, 0, 1, 1)
+        step_grid.attach(self._make_summary_card("STEP 2 · DEV-BRAIN RTX 5080 LINK", self.car_ts_pill, self.car_ts_val, self.car_ts_sub), 1, 0, 1, 1)
 
         # Step 3 Card with Switch
         c_boot = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
@@ -1430,7 +1430,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         b_voice.connect("clicked", self._on_test_voice_clicked)
         ctrl.pack_start(b_voice, False, False, 0)
 
-        b_sync = Gtk.Button(label="Sync Captures to DEV-DAD Now")
+        b_sync = Gtk.Button(label="Sync Captures to DEV-BRAIN Now")
         b_sync.connect("clicked", self._on_sync_now_clicked)
         ctrl.pack_start(b_sync, False, False, 0)
 
@@ -1506,7 +1506,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
             return
         self._refresh_busy = True
         if announce:
-            self.start_busy("Checking plugged-in gear, DEV-DAD AI link, and Pi 5 health...", None)
+            self.start_busy("Checking plugged-in gear, DEV-BRAIN AI link, and Pi 5 health...", None)
 
         def worker() -> None:
             try:
@@ -1618,7 +1618,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
             self.sum_gear_sub.set_text("All USB radios & scouts ready" if gear_cnt >= 8 else "Plug in any USB radio anytime to activate")
             self.lbl_gear_summary.set_text(f"{gear_cnt} USB radio/sensor device(s) connected right now")
 
-        # 3. DEV-DAD RTX 5080 AI Card
+        # 3. DEV-BRAIN RTX 5080 AI Card
         ai_on = bool(dash.get("tunnel_online"))
         models = dash.get("ollama_models") or []
         path = str(dash.get("tunnel_path", "lan")).upper()
@@ -1630,7 +1630,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
             self.car_ts_val.set_text(f"Connected via {path} (Auto-Failover Ready)")
         else:
             set_pill_style(self.sum_ai_pill, "OFFLINE", "warn")
-            self.sum_ai_val.set_text("Waiting for DEV-DAD")
+            self.sum_ai_val.set_text("Waiting for DEV-BRAIN")
             self.sum_ai_sub.set_text("Captures still save safely offline")
             set_pill_style(self.car_ts_pill, "OFFLINE", "warn")
             self.car_ts_val.set_text("Offline — Saves Locally Until Reconnected")
@@ -1925,7 +1925,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         self.set_tech_log(json.dumps(d, indent=2)[:12000])
 
     # ------------------------------------------------------------------
-    # Tab 1 Actions: Full Scan, Quick Check & Ask DEV-DAD RTX 5080 AI
+    # Tab 1 Actions: Full Scan, Quick Check & Ask DEV-BRAIN RTX 5080 AI
     # ------------------------------------------------------------------
 
     def _on_scan_everything_clicked(self, *_args: object) -> None:
@@ -1980,10 +1980,10 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
 
     def send_ai_question(self, question: str) -> None:
         model = self.combo_ai_model.get_active_id() or "qwen3.5:9b"
-        self.start_busy(f"Asking DEV-DAD RTX 5080 ({model}): {question}", None)
+        self.start_busy(f"Asking DEV-BRAIN RTX 5080 ({model}): {question}", None)
         self.lbl_chat_feed.set_markup(
             f"<span foreground='#79c4ff' weight='bold'>You asked:</span> {html.escape(question)}\n\n"
-            f"<span foreground='#9cb2cc'>Thinking on DEV-DAD RTX 5080 ({html.escape(model)})...</span>"
+            f"<span foreground='#9cb2cc'>Thinking on DEV-BRAIN RTX 5080 ({html.escape(model)})...</span>"
         )
 
         def worker() -> None:
@@ -2001,7 +2001,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
                     ans_markup = md_to_pango(res.get("answer", ""), max_chars=3200)
                     self.lbl_chat_feed.set_markup(
                         f"<span foreground='#79c4ff' weight='bold'>You asked:</span> {html.escape(question)}\n\n"
-                        f"<span foreground='#6df2d6' weight='bold'>DEV-DAD RTX 5080 Coach ({html.escape(res.get('model', model))}):</span>\n"
+                        f"<span foreground='#6df2d6' weight='bold'>DEV-BRAIN RTX 5080 Coach ({html.escape(res.get('model', model))}):</span>\n"
                         f"{ans_markup}"
                     )
                     self.finish_busy("AI Coach answered your question.")
@@ -2496,7 +2496,7 @@ class FieldOpsWindow(Gtk.ApplicationWindow):
         dlg.format_secondary_text(
             "This will cleanly reboot DEV-NODE (Raspberry Pi 5) to install the staged 2026-12-02 bootloader.\n\n"
             "After rebooting, dev-node-postboot-verify.service will automatically verify the new EEPROM version, "
-            "all 8 USB radios, :18443 bridge, RTX 5080 tunnel, and 915 MHz LoRa mux and sync the report to DEV-DAD."
+            "all 8 USB radios, :18443 bridge, RTX 5080 tunnel, and 915 MHz LoRa mux and sync the report to DEV-BRAIN."
         )
         resp = dlg.run()
         dlg.destroy()
