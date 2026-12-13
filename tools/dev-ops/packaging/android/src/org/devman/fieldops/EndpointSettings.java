@@ -1,14 +1,31 @@
 package org.devman.fieldops;
 
-/** Saved DEV-NODE bridge, DEV-DAD RTX 5080 Ollama, and DEV-NAS vault endpoint settings. */
+/** Saved DEV-NODE bridge, Dual-GPU Ollama, DEV-NAS vault, AURGA Private KVM & DEV-ROUTER Update Hub settings. */
 final class EndpointSettings {
     static final String PREFS_NAME = "devops_endpoints";
     static final String KEY_BRIDGE_URL = "bridge_url";
     static final String KEY_OLLAMA_URL = "ollama_url";
     static final String KEY_NAS_URL = "nas_url";
+    static final String KEY_AURGA_LAN_URL = "aurga_lan_url";
+    static final String KEY_AURGA_LTE_URL = "aurga_lte_url";
+    static final String KEY_AURGA_STREAM_LTE = "aurga_stream_lte";
+    static final String KEY_UPDATE_LAN_URL = "update_lan_url";
+    static final String KEY_UPDATE_LTE_URL = "update_lte_url";
+    static final String KEY_UPDATE_TS_HTTP_URL = "update_ts_http_url";
+    static final String KEY_BROWSER_KVM_LAN_URL = "browser_kvm_lan_url";
+    static final String KEY_BROWSER_KVM_LTE_URL = "browser_kvm_lte_url";
+
     static final String DEFAULT_BRIDGE_URL = "http://127.0.0.1:18443";
     static final String DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
     static final String DEFAULT_NAS_URL = "http://127.0.0.1:18445";
+    static final String DEFAULT_AURGA_LAN_URL = "http://dev-router.lan:18480";
+    static final String DEFAULT_AURGA_LTE_URL = "https://dev-node.example.ts.net:8448";
+    static final String DEFAULT_AURGA_STREAM_LTE = "dev-node.example.ts.net:36459";
+    static final String DEFAULT_UPDATE_LAN_URL = "http://updates.dev-router.lan:18488";
+    static final String DEFAULT_UPDATE_LTE_URL = "https://dev-node.example.ts.net:8488";
+    static final String DEFAULT_UPDATE_TS_HTTP_URL = "http://dev-node.example.ts.net:18488";
+    static final String DEFAULT_BROWSER_KVM_LAN_URL = "http://updates.dev-router.lan:18488/kvm";
+    static final String DEFAULT_BROWSER_KVM_LTE_URL = "https://dev-node.example.ts.net:8488/kvm";
 
     private EndpointSettings() {
     }
@@ -34,6 +51,17 @@ final class EndpointSettings {
         return clean;
     }
 
+    static String cleanHostPort(String value, String fallback) {
+        if (value == null) return fallback;
+        String v = value.trim();
+        if (v.isEmpty()) return fallback;
+        int schemeIdx = v.indexOf("://");
+        if (schemeIdx >= 0) v = v.substring(schemeIdx + 3);
+        int slashIdx = v.indexOf('/');
+        if (slashIdx >= 0) v = v.substring(0, slashIdx);
+        return v.isEmpty() ? fallback : v;
+    }
+
     private static boolean isBareIpv4(String host) {
         if (host == null || host.isEmpty()) return false;
         int dots = 0;
@@ -57,6 +85,24 @@ final class EndpointSettings {
         int colonIdx = rest.lastIndexOf(':');
         String host = colonIdx > 0 ? rest.substring(0, colonIdx) : rest;
         return host.isEmpty() ? "127.0.0.1" : host;
+    }
+
+    static int extractPort(String rawHostPortOrUrl, int defaultPort) {
+        if (rawHostPortOrUrl == null) return defaultPort;
+        String rest = rawHostPortOrUrl.trim();
+        int schemeIdx = rest.indexOf("://");
+        if (schemeIdx >= 0) rest = rest.substring(schemeIdx + 3);
+        int slashIdx = rest.indexOf('/');
+        if (slashIdx >= 0) rest = rest.substring(0, slashIdx);
+        int colonIdx = rest.lastIndexOf(':');
+        if (colonIdx > 0 && colonIdx + 1 < rest.length()) {
+            try {
+                int p = Integer.parseInt(rest.substring(colonIdx + 1));
+                if (p > 0 && p <= 65535) return p;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return defaultPort;
     }
 
     static String serviceUrl(String nasBaseUrl, int port, String suffixPath) {

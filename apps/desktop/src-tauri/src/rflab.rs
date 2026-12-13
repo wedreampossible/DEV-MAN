@@ -20,6 +20,8 @@ use std::{
 
 const DEFAULT_BRIDGE_PORT: u16 = 18443;
 const DEFAULT_NAS_PORT: u16 = 18445;
+const DEFAULT_AURGA_CLOUD_PORT: u16 = 18480;
+const DEFAULT_UPDATE_HUB_PORT: u16 = 18488;
 const OLLAMA_PORT: u16 = 11434;
 const MAX_HTTP_BYTES: usize = 768 * 1024;
 const MAX_FILE_BYTES: u64 = 256 * 1024;
@@ -57,6 +59,7 @@ enum Action {
     LaunchFleetApp,
     DevNasStatus,
     DevNasQueueDownload,
+    AurgaHubStatus,
 }
 
 #[derive(Deserialize)]
@@ -1759,6 +1762,17 @@ pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSna
                 .to_string();
             Ok(collect_snapshot(msg, Some(res)))
         }
+        Action::AurgaHubStatus => {
+            let payload = collect_fleet_registry_local();
+            let online = payload["aurga_hub"]["cloud_online"] == true
+                && payload["aurga_hub"]["update_hub_online"] == true;
+            let msg = if online {
+                "Verified live Self-Hosted AURGA Private Cloud (:18480) & DEV-ROUTER Update Hub (:18488).".into()
+            } else {
+                "Refreshed AURGA Private KVM & DEV-ROUTER Update Hub status.".into()
+            };
+            Ok(collect_snapshot(msg, Some(payload)))
+        }
     }
 }
 
@@ -1820,12 +1834,18 @@ fn collect_fleet_registry_local() -> Value {
         "dev_library_folder": has_home_dir("Development Library"),
         "dev_nas_bridge": Path::new("/srv/dev-nas").is_dir()
             || loopback_get_json(DEFAULT_NAS_PORT, "/health", 2).is_some(),
+        "aurga_viewer": has_home_exec(".local/bin/launch-aurga-viewer")
+            || is_executable_file(Path::new("/usr/bin/aurgav"))
+            || is_executable_file(Path::new("/usr/share/aurgav/aurgav")),
     });
+
+    let aurga_hub = probe_aurga_and_update_hub(&overrides);
 
     json!({
         "ok": true,
         "detected": detected,
         "overrides": overrides,
+        "aurga_hub": aurga_hub,
     })
 }
 
@@ -1986,6 +2006,41 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
                 open_url_with_gio(&format!("smb://{host}/"), "DEV-NAS SMB Share")
             }
         }
+        "aurga_viewer" => {
+            let wrapper = home.join(".local/bin/launch-aurga-viewer");
+            let sys_bin = Path::new("/usr/share/aurgav/aurgav");
+            let usr_bin = Path::new("/usr/bin/aurgav");
+            if is_executable_file(&wrapper) {
+                spawn_detached(&wrapper, &[], &[])?;
+                Ok("Launched AURGA Viewer (signed into Self-Hosted Private Cloud).".into())
+            } else if is_executable_file(sys_bin) {
+                spawn_detached(sys_bin, &[], &[])?;
+                Ok("Launched AURGA Viewer.".into())
+            } else if is_executable_file(usr_bin) {
+                spawn_detached(usr_bin, &[], &[])?;
+                Ok("Launched AURGA Viewer.".into())
+            } else {
+                Err("AURGA Viewer is not installed on this workstation.".into())
+            }
+        }
+        "aurga_private_cloud" => {
+            let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
+            let raw = ov.get("aurga_cloud_lan_url").and_then(Value::as_str);
+            let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_AURGA_CLOUD_PORT, "AURGA Private Cloud")?;
+            open_url_with_gio(&url, "Self-Hosted AURGA Private Cloud")
+        }
+        "dev_router_update_hub" => {
+            let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
+            let raw = ov.get("update_hub_lan_url").and_then(Value::as_str);
+            let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-ROUTER Update Hub")?;
+            open_url_with_gio(&url, "DEV-ROUTER Self-Update & Release Hub")
+        }
+        "browser_remote_kvm" => {
+            let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
+            let raw = ov.get("update_hub_lan_url").and_then(Value::as_str);
+            let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-NODE Browser Remote KVM")?;
+            open_url_with_gio(&format!("{url}/kvm"), "DEV-NODE Browser Remote KVM")
+        }
         _ => Err("Unknown or disallowed application launcher key.".into()),
     }
 }
@@ -2052,6 +2107,143 @@ pub(crate) fn parse_dev_nas_endpoint(raw: Option<&str>) -> Result<(Ipv4Addr, Str
     }
     let clean_url = format!("http://{host}:{port}");
     Ok((ip, host.to_string(), port, clean_url))
+}
+
+pub(crate) fn parse_private_fleet_http_endpoint(
+    raw: Option<&str>,
+    default_port: u16,
+    label: &str,
+) -> Result<(Ipv4Addr, String, u16, String), String> {
+    let Some(s) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok((
+            Ipv4Addr::LOCALHOST,
+            "127.0.0.1".into(),
+            default_port,
+            format!("http://127.0.0.1:{default_port}"),
+        ));
+    };
+    let rest = s
+        .strip_prefix("http://")
+        .ok_or_else(|| format!("{label} endpoint must use http://<host>:<port> on loopback, LAN, or Tailscale."))?
+        .split('/')
+        .next()
+        .unwrap_or("")
+        .trim();
+    if rest.is_empty() || rest.contains('@') || rest.contains(' ') {
+        return Err(format!("Invalid {label} endpoint host."));
+    }
+    let (host, port) = if let Some((h, p_str)) = rest.rsplit_once(':') {
+        let p = p_str
+            .parse::<u16>()
+            .ok()
+            .filter(|&p| p >= 1024)
+            .ok_or_else(|| format!("{label} port must be between 1024 and 65535."))?;
+        (h.trim(), p)
+    } else {
+        (rest, default_port)
+    };
+    if host.is_empty()
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
+    {
+        return Err(format!("Invalid characters in {label} host."));
+    }
+    let ip = if host.eq_ignore_ascii_case("localhost") {
+        Ipv4Addr::LOCALHOST
+    } else if let Ok(parsed) = host.parse::<Ipv4Addr>() {
+        parsed
+    } else {
+        let mut addrs = (host, port)
+            .to_socket_addrs()
+            .map_err(|_| format!("Could not resolve {label} hostname on LAN or Tailscale."))?;
+        addrs
+            .find_map(|sa| match sa {
+                SocketAddr::V4(v4) => Some(*v4.ip()),
+                SocketAddr::V6(_) => None,
+            })
+            .ok_or_else(|| format!("{label} hostname did not resolve to an IPv4 LAN or Tailscale address."))?
+    };
+    if !is_allowed_fleet_ipv4(ip) {
+        return Err(format!(
+            "{label} endpoint must be loopback, private LAN, or Tailscale (public internet IPs are blocked)."
+        ));
+    }
+    let clean_url = format!("http://{host}:{port}");
+    Ok((ip, host.to_string(), port, clean_url))
+}
+
+fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
+    let raw_cloud = overrides
+        .get("aurga_cloud_lan_url")
+        .or_else(|| overrides.get("aurga_cloud_direct_url"))
+        .and_then(Value::as_str);
+    let raw_hub = overrides
+        .get("update_hub_lan_url")
+        .or_else(|| overrides.get("update_hub_direct_url"))
+        .and_then(Value::as_str);
+    let lte_cloud_configured = overrides
+        .get("aurga_cloud_lte_url")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.starts_with("https://"));
+    let lte_hub_configured = overrides
+        .get("update_hub_lte_url")
+        .and_then(Value::as_str)
+        .is_some_and(|s| s.starts_with("https://"));
+
+    let mut cloud_online = false;
+    let mut cloud_users: u64 = 0;
+    let mut cloud_devices: u64 = 0;
+    let mut cloud_endpoint = format!("http://127.0.0.1:{DEFAULT_AURGA_CLOUD_PORT}");
+    if let Ok((ip, host, port, clean)) =
+        parse_private_fleet_http_endpoint(raw_cloud, DEFAULT_AURGA_CLOUD_PORT, "AURGA Private Cloud")
+    {
+        cloud_endpoint = clean;
+        if let Ok(health) = fleet_http_json(ip, &host, port, "GET", "/api/health", None, 2) {
+            cloud_online = health.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            cloud_users = health.get("users").and_then(Value::as_u64).unwrap_or(0);
+            cloud_devices = health.get("devices").and_then(Value::as_u64).unwrap_or(0);
+        }
+    }
+
+    let mut hub_online = false;
+    let mut hub_endpoint = format!("http://127.0.0.1:{DEFAULT_UPDATE_HUB_PORT}");
+    let mut published_releases = Vec::new();
+    if let Ok((ip, host, port, clean)) =
+        parse_private_fleet_http_endpoint(raw_hub, DEFAULT_UPDATE_HUB_PORT, "DEV-ROUTER Update Hub")
+    {
+        hub_endpoint = clean;
+        if let Ok(manifest) = fleet_http_json(ip, &host, port, "GET", "/api/manifest.json", None, 2) {
+            hub_online = manifest.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            if let Some(items) = manifest.get("artifacts").and_then(Value::as_array) {
+                for item in items {
+                    let filename = item.get("filename").and_then(Value::as_str).unwrap_or("");
+                    let ver = item.get("version_name").and_then(Value::as_str).unwrap_or("");
+                    let sha = item.get("sha256").and_then(Value::as_str).unwrap_or("");
+                    if !filename.is_empty() {
+                        published_releases.push(json!({
+                            "filename": filename,
+                            "version": ver,
+                            "sha256_short": if sha.len() >= 12 { &sha[..12] } else { sha },
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    json!({
+        "cloud_online": cloud_online,
+        "cloud_endpoint": cloud_endpoint,
+        "cloud_users": cloud_users,
+        "cloud_devices": cloud_devices,
+        "lte_cloud_configured": lte_cloud_configured,
+        "update_hub_online": hub_online,
+        "update_hub_endpoint": hub_endpoint,
+        "lte_hub_configured": lte_hub_configured,
+        "release_count": published_releases.len(),
+        "releases": published_releases,
+    })
 }
 
 fn configured_dev_nas_url_string() -> String {
@@ -2338,5 +2530,39 @@ mod tests {
         assert!(parse_dev_nas_endpoint(Some("http://198.51.100.10:18445")).is_err());
         assert!(parse_dev_nas_endpoint(Some("https://127.0.0.1:18445")).is_err());
         assert!(parse_dev_nas_endpoint(Some("http://127.0.0.1:80")).is_err());
+    }
+
+    #[test]
+    fn aurga_and_update_hub_parser_enforces_private_boundaries() {
+        let (ip, host, port, clean) =
+            parse_private_fleet_http_endpoint(None, DEFAULT_AURGA_CLOUD_PORT, "AURGA Private Cloud").unwrap();
+        assert_eq!(ip, Ipv4Addr::LOCALHOST);
+        assert_eq!(host, "127.0.0.1");
+        assert_eq!(port, 18480);
+        assert_eq!(clean, "http://127.0.0.1:18480");
+
+        let (ip2, _, port2, clean2) = parse_private_fleet_http_endpoint(
+            Some("http://localhost:18488/api/manifest.json"),
+            DEFAULT_UPDATE_HUB_PORT,
+            "DEV-ROUTER Update Hub",
+        )
+        .unwrap();
+        assert_eq!(ip2, Ipv4Addr::LOCALHOST);
+        assert_eq!(port2, 18488);
+        assert_eq!(clean2, "http://localhost:18488");
+
+        // Public documentation IPv4 and privileged ports must be rejected
+        assert!(parse_private_fleet_http_endpoint(
+            Some("http://203.0.113.25:18480"),
+            DEFAULT_AURGA_CLOUD_PORT,
+            "AURGA Private Cloud"
+        )
+        .is_err());
+        assert!(parse_private_fleet_http_endpoint(
+            Some("http://127.0.0.1:80"),
+            DEFAULT_UPDATE_HUB_PORT,
+            "DEV-ROUTER Update Hub"
+        )
+        .is_err());
     }
 }

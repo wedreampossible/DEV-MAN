@@ -27,6 +27,25 @@
     prompt_vars?: Record<string, string>;
   }
 
+  interface AurgaHubRelease {
+    filename: string;
+    version: string;
+    sha256_short: string;
+  }
+
+  interface AurgaHubStatus {
+    cloud_online?: boolean;
+    cloud_endpoint?: string;
+    cloud_users?: number;
+    cloud_devices?: number;
+    lte_cloud_configured?: boolean;
+    update_hub_online?: boolean;
+    update_hub_endpoint?: string;
+    lte_hub_configured?: boolean;
+    release_count?: number;
+    releases?: AurgaHubRelease[];
+  }
+
   let subTab = $state<SubTab>('registry');
   let loading = $state(false);
   let statusBanner = $state('');
@@ -34,21 +53,60 @@
   let copiedId = $state('');
   let detected = $state<Record<string, boolean | string>>({});
   let overrides = $state<LocalOverrides>({});
+  let aurgaHub = $state<AurgaHubStatus>({});
   let expandedPromptId = $state<string>(CLI_PROMPT_TEMPLATES[0].id);
 
   async function refreshRegistry() {
     loading = true;
     errorBanner = '';
     try {
-      const snap = await tauriInvoke<{ status_message?: string; action_result?: { detected?: Record<string, boolean | string>; overrides?: LocalOverrides } }>('rf_lab', {
+      const snap = await tauriInvoke<{
+        status_message?: string;
+        notice?: string;
+        action_result?: {
+          detected?: Record<string, boolean | string>;
+          overrides?: LocalOverrides;
+          aurga_hub?: AurgaHubStatus;
+        };
+      }>('rf_lab', {
         request: { action: 'fleet_registry' },
       });
       const res = snap?.action_result;
       if (res?.detected) detected = res.detected;
       if (res?.overrides) overrides = res.overrides;
-      if (!statusBanner && snap?.status_message) statusBanner = snap.status_message;
+      if (res?.aurga_hub) aurgaHub = res.aurga_hub;
+      if (!statusBanner && (snap?.status_message || snap?.notice)) {
+        statusBanner = snap?.status_message || snap?.notice || '';
+      }
     } catch {
       statusBanner = 'Browser preview mode — native 1-click app launching is available inside Open DEV-MAN.';
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function probeAurgaHub() {
+    loading = true;
+    errorBanner = '';
+    try {
+      const snap = await tauriInvoke<{
+        status_message?: string;
+        notice?: string;
+        action_result?: {
+          detected?: Record<string, boolean | string>;
+          overrides?: LocalOverrides;
+          aurga_hub?: AurgaHubStatus;
+        };
+      }>('rf_lab', {
+        request: { action: 'aurga_hub_status' },
+      });
+      const res = snap?.action_result;
+      if (res?.detected) detected = res.detected;
+      if (res?.overrides) overrides = res.overrides;
+      if (res?.aurga_hub) aurgaHub = res.aurga_hub;
+      statusBanner = snap?.status_message || snap?.notice || 'Probed AURGA Private Cloud & DEV-ROUTER Update Hub.';
+    } catch (e) {
+      errorBanner = typeof e === 'string' ? e : 'Could not probe AURGA Private Cloud & DEV-ROUTER Update Hub.';
     } finally {
       loading = false;
     }
@@ -193,6 +251,70 @@
 </article>
 
 {#if subTab === 'registry'}
+  <section class="fleet-section">
+    <article class="fleet-card aurga-featured-card">
+      <div class="card-top">
+        <div>
+          <span class="cat-tag">Self-Hosted KVM &amp; Zero-Drive OTA Engine</span>
+          <h2>AURGA Private KVM &amp; DEV-ROUTER Self-Update Hub</h2>
+        </div>
+        <span class={`status-badge ${aurgaHub.cloud_online && aurgaHub.update_hub_online ? 'badge-done' : 'badge-progress'}`}>
+          {aurgaHub.cloud_online && aurgaHub.update_hub_online ? 'LIVE ON LAN & 5G/LTE' : 'CONFIGURED'}
+        </span>
+      </div>
+      <p class="desc">
+        Self-hosted <code>aurgatech/webserver</code> Private Cloud (<code>:18480</code> LAN / <code>:8448</code> 5G-LTE Tailscale
+        HTTPS) + cryptographic SHA-256 <code>DEV-ROUTER</code> Update &amp; Release Hub (<code>:18488</code> LAN /
+        <code>:8488</code> 5G-LTE) serving <strong>DEV-APP v2.5.0</strong>, <strong>DEV-NET Mobile v0.3.1</strong>,
+        <strong>AURGA Viewer</strong>, and full Git bundles with zero Google Drive or public cloud dependency.
+      </p>
+      <div class="kvm-pill-row">
+        <span class={`status-badge ${aurgaHub.cloud_online ? 'badge-done' : 'badge-pending'}`}>
+          AURGA Private Cloud: {aurgaHub.cloud_online ? `ONLINE (${aurgaHub.cloud_users ?? 0} verified accounts)` : 'STANDBY'}
+        </span>
+        <span class={`status-badge ${aurgaHub.update_hub_online ? 'badge-done' : 'badge-pending'}`}>
+          DEV-ROUTER Update Hub: {aurgaHub.update_hub_online ? `ONLINE (${aurgaHub.release_count ?? 0} SHA-256 artifacts)` : 'STANDBY'}
+        </span>
+        <span class={`status-badge ${detected.aurga_viewer === true ? 'badge-done' : 'badge-pending'}`}>
+          Desktop AURGA Viewer: {detected.aurga_viewer === true ? 'INSTALLED & SIGNED IN' : 'NOT DETECTED'}
+        </span>
+        <span class={`status-badge ${aurgaHub.lte_cloud_configured && aurgaHub.lte_hub_configured ? 'badge-done' : 'badge-pending'}`}>
+          5G/LTE Tailscale HTTPS: {aurgaHub.lte_cloud_configured && aurgaHub.lte_hub_configured ? 'ARMED (:8448 & :8488)' : 'LOCAL'}
+        </span>
+      </div>
+      {#if aurgaHub.releases?.length}
+        <p class="evidence-line">
+          <strong>Published SHA-256 Fleet Artifacts:</strong>
+          {#each aurgaHub.releases as rel, idx}
+            <code>{rel.filename}{rel.version ? ` (${rel.version})` : ''} [{rel.sha256_short}…]</code>{idx + 1 < aurgaHub.releases.length ? ' · ' : ''}
+          {/each}
+        </p>
+      {/if}
+      <div class="card-actions">
+        <button
+          type="button"
+          class="primary-btn"
+          disabled={detected.aurga_viewer !== true}
+          onclick={() => launchApp('aurga_viewer')}
+        >
+          Launch AURGA Viewer
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('aurga_private_cloud')}>
+          Open Private Cloud (:18480)
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_router_update_hub')}>
+          Open Update Hub (:18488)
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('browser_remote_kvm')}>
+          Open Browser Remote KVM
+        </button>
+        <button type="button" class="secondary-btn" onclick={probeAurgaHub} disabled={loading}>
+          {loading ? 'Probing…' : 'Probe Live Hub Status'}
+        </button>
+      </div>
+    </article>
+  </section>
+
   <section class="fleet-section">
     <div class="section-head">
       <h2>Fleet Hosts</h2>
@@ -427,6 +549,20 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+  .aurga-featured-card {
+    border-color: rgba(75, 214, 194, 0.45);
+    background: linear-gradient(145deg, rgba(16, 34, 48, 0.85), rgba(18, 25, 36, 0.92));
+  }
+  .aurga-featured-card h2 {
+    margin: 0.15rem 0 0;
+    font-size: 1.12rem;
+  }
+  .kvm-pill-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0.2rem 0;
   }
   .card-top,
   .prompt-head {

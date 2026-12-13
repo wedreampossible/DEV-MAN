@@ -7,10 +7,13 @@ import android.bluetooth.BluetoothManager;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -19,6 +22,9 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
 import android.os.Build;
@@ -26,6 +32,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
@@ -41,6 +48,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -48,6 +56,7 @@ import org.json.JSONObject;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -79,6 +88,7 @@ public class MainActivity extends Activity {
     private final Map<String, TextView> pillStatuses = new HashMap<>();
     private final List<Button> tabButtons = new ArrayList<>();
     private final List<View> tabPages = new ArrayList<>();
+    private HorizontalScrollView tabScrollBar;
 
     private HardwareRegistry.Snapshot currentHw;
     private TextView lblActivity;
@@ -108,6 +118,24 @@ public class MainActivity extends Activity {
     private String activeNasSummary = "";
     private String resolvedNasNextcloudUrl = "";
 
+    private static final int REQ_ALLOW_INSTALL_PACKAGES = 2501;
+    private JSONObject bundledFleetDefaults = new JSONObject();
+    private EditText entryAurgaLanUrl;
+    private EditText entryAurgaLteUrl;
+    private EditText entryUpdateLanUrl;
+    private EditText entryUpdateLteUrl;
+    private LinearLayout badgeAurgaLanBox;
+    private LinearLayout badgeAurgaLteBox;
+    private LinearLayout badgeAurgaStreamBox;
+    private TextView lblAurgaLanState;
+    private TextView lblAurgaLteState;
+    private TextView lblAurgaStreamState;
+    private TextView lblAurgaTransport;
+    private TextView lblDevRouterUpdateStatus;
+    private DevRouterUpdater.KvmReachability lastKvmReachability;
+    private File pendingVerifiedUpdateApk;
+    private String pendingVerifiedUpdateSha;
+
     private final BroadcastReceiver usbReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -123,6 +151,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        loadBundledFleetDefaults();
         requestRuntimePermissionsIfNeeded();
         setContentView(buildRootLayout());
 
@@ -136,14 +165,74 @@ public class MainActivity extends Activity {
             registerReceiver(usbReceiver, f);
         }
 
-        selectTab(0);
+        int initialTab = getIntent() != null ? getIntent().getIntExtra("open_tab", 0) : 0;
+        if (initialTab < 0 || initialTab >= tabPages.size()) initialTab = 0;
+        selectTab(initialTab);
         refreshHardwarePresence(false);
+        refreshAurgaAndUpdaterStatus(false);
+        if (getIntent() != null && getIntent().getBooleanExtra("auto_check_updates", false)) {
+            selectTab(7);
+            checkAndPullDevRouterUpdate(true);
+        }
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.hasExtra("open_tab")) {
+            int t = intent.getIntExtra("open_tab", 0);
+            if (t >= 0 && t < tabPages.size()) {
+                selectTab(t);
+            }
+        }
         refreshHardwarePresence(true);
+        refreshAurgaAndUpdaterStatus(false);
+        if (intent != null && intent.getBooleanExtra("auto_check_updates", false)) {
+            selectTab(7);
+            checkAndPullDevRouterUpdate(true);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_ALLOW_INSTALL_PACKAGES
+                && pendingVerifiedUpdateApk != null
+                && pendingVerifiedUpdateSha != null
+                && getPackageManager().canRequestPackageInstalls()) {
+            launchVerifiedApkInstallIntent(pendingVerifiedUpdateApk, pendingVerifiedUpdateSha);
+        }
+    }
+
+    private void loadBundledFleetDefaults() {
+        try (InputStream is = getAssets().open("fleet-defaults.json");
+             BufferedReader br = new BufferedReader(new InputStreamReader(is, StandardCharsets.UTF_8))) {
+            StringBuilder sb = new StringBuilder();
+            String ln;
+            while ((ln = br.readLine()) != null) sb.append(ln);
+            bundledFleetDefaults = new JSONObject(sb.toString());
+        } catch (Exception ignored) {
+            bundledFleetDefaults = new JSONObject();
+        }
+    }
+
+    private String bundledDefault(String jsonKey, String fallback) {
+        if (bundledFleetDefaults != null) {
+            String val = bundledFleetDefaults.optString(jsonKey, "").trim();
+            if (!val.isEmpty()) return val;
+        }
+        return fallback;
+    }
+
+    private String savedEndpointWithJsonDefault(String prefKey, String jsonKey, String fallback) {
+        String effectiveDefault = EndpointSettings.clean(bundledDefault(jsonKey, fallback), fallback);
+        SharedPreferences prefs = getSharedPreferences(EndpointSettings.PREFS_NAME, MODE_PRIVATE);
+        String stored = prefs.getString(prefKey, null);
+        if (stored == null || stored.trim().isEmpty() || fallback.equals(stored.trim())) {
+            return effectiveDefault;
+        }
+        return EndpointSettings.clean(stored, effectiveDefault);
     }
 
     @Override
@@ -172,7 +261,32 @@ public class MainActivity extends Activity {
         }
         if (entryNasUrl != null) {
             ed.putString(EndpointSettings.KEY_NAS_URL,
-                    EndpointSettings.clean(entryNasUrl.getText().toString(), EndpointSettings.DEFAULT_NAS_URL));
+                    EndpointSettings.clean(entryNasUrl.getText().toString(),
+                            bundledDefault("dev_nas_bridge_url", EndpointSettings.DEFAULT_NAS_URL)));
+            changed = true;
+        }
+        if (entryAurgaLanUrl != null) {
+            ed.putString(EndpointSettings.KEY_AURGA_LAN_URL,
+                    EndpointSettings.clean(entryAurgaLanUrl.getText().toString(),
+                            bundledDefault("aurga_cloud_lan_url", EndpointSettings.DEFAULT_AURGA_LAN_URL)));
+            changed = true;
+        }
+        if (entryAurgaLteUrl != null) {
+            ed.putString(EndpointSettings.KEY_AURGA_LTE_URL,
+                    EndpointSettings.clean(entryAurgaLteUrl.getText().toString(),
+                            bundledDefault("aurga_cloud_lte_url", EndpointSettings.DEFAULT_AURGA_LTE_URL)));
+            changed = true;
+        }
+        if (entryUpdateLanUrl != null) {
+            ed.putString(EndpointSettings.KEY_UPDATE_LAN_URL,
+                    EndpointSettings.clean(entryUpdateLanUrl.getText().toString(),
+                            bundledDefault("update_hub_lan_url", EndpointSettings.DEFAULT_UPDATE_LAN_URL)));
+            changed = true;
+        }
+        if (entryUpdateLteUrl != null) {
+            ed.putString(EndpointSettings.KEY_UPDATE_LTE_URL,
+                    EndpointSettings.clean(entryUpdateLteUrl.getText().toString(),
+                            bundledDefault("update_hub_lte_url", EndpointSettings.DEFAULT_UPDATE_LTE_URL)));
             changed = true;
         }
         if (changed) ed.apply();
@@ -240,11 +354,20 @@ public class MainActivity extends Activity {
         final String ollamaUrl = entryOllamaUrl != null
                 ? EndpointSettings.clean(entryOllamaUrl.getText().toString(), EndpointSettings.DEFAULT_OLLAMA_URL)
                 : EndpointSettings.DEFAULT_OLLAMA_URL;
+        final boolean onWifi = isOnWifiLanTransport();
+        final String bridgeLanAlt = bundledDefault("rf_lab_lan_url", "");
+        final String bridgeLteAlt = bundledDefault("rf_lab_lte_url", "");
+        final String ollamaLanAlt = bundledDefault("dad_ollama_lan_url", "");
+        final String ollamaLteAlt = bundledDefault("dad_ollama_lte_url", "");
+        final String primaryBridge = (!onWifi && bridgeUrl.equals(bridgeLanAlt) && !bridgeLteAlt.isEmpty()) ? bridgeLteAlt : bridgeUrl;
+        final String fallbackBridge = onWifi ? bridgeLteAlt : bridgeUrl;
+        final String primaryOllama = (!onWifi && ollamaUrl.equals(ollamaLanAlt) && !ollamaLteAlt.isEmpty()) ? ollamaLteAlt : ollamaUrl;
+        final String fallbackOllama = onWifi ? ollamaLteAlt : ollamaUrl;
         final String nasUrl = getNasBaseUrl();
         bg.execute(() -> {
-            HardwareRegistry.Snapshot snap = HardwareRegistry.scan(MainActivity.this, true);
-            HardwareRegistry.mergeRemoteBridge(snap, bridgeUrl);
-            final String ollamaProbe = HardwareRegistry.probeOllamaModels(ollamaUrl);
+            HardwareRegistry.Snapshot snap = HardwareRegistry.scan(MainActivity.this, false);
+            HardwareRegistry.mergeRemoteBridge(snap, primaryBridge, fallbackBridge);
+            final String ollamaProbe = HardwareRegistry.probeOllamaModels(primaryOllama, fallbackOllama);
             final String nasProbe = probeDevNasQuick(nasUrl);
             ui.post(() -> {
                 activeOllamaInfo = ollamaProbe;
@@ -328,7 +451,7 @@ public class MainActivity extends Activity {
         if (manual || snap.remoteBridgeActive || (activeOllamaInfo != null && !activeOllamaInfo.isEmpty())
                 || (activeNasSummary != null && activeNasSummary.startsWith("ONLINE"))) {
             StringBuilder summary = new StringBuilder();
-            summary.append("DEV-OPS v2.4.0 Live Link Status\n");
+            summary.append("DEV-APP v2.5.0 Live Link Status\n");
             if (snap.remoteBridgeActive) {
                 summary.append("• DEV-NODE Bridge: ONLINE (" + snap.remoteBridgeUrl + ") — " + snap.remoteOnlineCount + "/8 radios live\n");
                 if (snap.remoteRouterSummary != null && !snap.remoteRouterSummary.isEmpty()) {
@@ -421,6 +544,7 @@ public class MainActivity extends Activity {
     private View buildRootLayout() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setFitsSystemWindows(true);
         root.setBackgroundColor(Color.rgb(13, 19, 28));
 
         // 1. Header Bar
@@ -433,18 +557,33 @@ public class MainActivity extends Activity {
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
-        TextView title = makeText("DEV-OPS v2.4 · OTG + Tailscale + NAS", 15f, Color.rgb(82, 229, 199), true);
-        lblTopBadges = makeText("Checking USB-C OTG gear & DEV-NODE Tailscale bridge...", 10.2f, Color.rgb(155, 176, 202), false);
+        titleCol.setPadding(0, 0, dp(6), 0);
+        TextView title = makeText("DEV-APP v2.5.0", 15.5f, Color.rgb(82, 229, 199), true);
+        title.setSingleLine(true);
+        lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA KVM · Dual-GPU AI", 10.0f, Color.rgb(155, 176, 202), false);
         titleCol.addView(title);
         titleCol.addView(lblTopBadges);
         hdr.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Button btnWebUi = makeButton("🌐 Web UI", false);
-        btnWebUi.setOnClickListener(v -> openLiveWebCommandUi());
-        hdr.addView(btnWebUi);
+        LinearLayout.LayoutParams hdrBtnLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hdrBtnLp.setMargins(dp(2), 0, dp(2), 0);
 
-        Button btnRefresh = makeButton("⟳ Refresh", true);
-        btnRefresh.setOnClickListener(v -> refreshHardwarePresence(true));
+        Button btnKvmJump = makeButton("🖥 KVM", true);
+        btnKvmJump.setOnClickListener(v -> {
+            selectTab(7);
+            refreshAurgaAndUpdaterStatus(true);
+        });
+        hdr.addView(btnKvmJump, hdrBtnLp);
+
+        Button btnWebUi = makeButton("🌐 UI", false);
+        btnWebUi.setOnClickListener(v -> openLiveWebCommandUi());
+        hdr.addView(btnWebUi, hdrBtnLp);
+
+        Button btnRefresh = makeButton("⟳", true);
+        btnRefresh.setOnClickListener(v -> {
+            refreshHardwarePresence(true);
+            refreshAurgaAndUpdaterStatus(false);
+        });
         hdr.addView(btnRefresh);
         root.addView(hdr);
 
@@ -453,8 +592,9 @@ public class MainActivity extends Activity {
         lblActivity.setBackgroundColor(Color.rgb(15, 23, 34));
         root.addView(lblActivity);
 
-        // 2. 6-Tab Scrollable Bar
+        // 2. 8-Tab Scrollable Bar
         HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        this.tabScrollBar = tabScroll;
         tabScroll.setHorizontalScrollBarEnabled(false);
         tabScroll.setBackgroundColor(Color.rgb(17, 25, 36));
         LinearLayout tabRow = new LinearLayout(this);
@@ -468,7 +608,8 @@ public class MainActivity extends Activity {
                 "4 · LoRa 915M Chat",
                 "5 · Wi-Fi Monitor",
                 "6 · Phone Drivers",
-                "7 · DEV-NAS Vault"
+                "7 · DEV-NAS Vault",
+                "8 · AURGA KVM & Updates"
         };
         for (int i = 0; i < tabNames.length; i++) {
             final int idx = i;
@@ -495,6 +636,7 @@ public class MainActivity extends Activity {
         tabPages.add(buildTab4MonitorAndDefensive());
         tabPages.add(buildTab5NetHunterDrivers());
         tabPages.add(buildTab6DevNas());
+        tabPages.add(buildTab7AurgaAndUpdates());
 
         for (View pg : tabPages) {
             pageHolder.addView(pg);
@@ -517,6 +659,10 @@ public class MainActivity extends Activity {
                     active ? Color.rgb(66, 196, 170) : Color.rgb(45, 65, 90),
                     7));
             b.setTextColor(active ? Color.rgb(125, 243, 218) : Color.rgb(185, 204, 226));
+            if (active && tabScrollBar != null) {
+                final Button activeBtn = b;
+                tabScrollBar.post(() -> tabScrollBar.smoothScrollTo(Math.max(0, activeBtn.getLeft() - dp(16)), 0));
+            }
         }
     }
 
@@ -813,9 +959,26 @@ public class MainActivity extends Activity {
     // Tab 5: Kali NetHunter Kernel & Bundled Firmware/Driver Provisioner
     // ------------------------------------------------------------------
 
+    private boolean isOnePlus7ProHoldDevice() {
+        String model = Build.MODEL != null ? Build.MODEL.toUpperCase(Locale.US) : "";
+        String dev = Build.DEVICE != null ? Build.DEVICE.toUpperCase(Locale.US) : "";
+        return model.contains("GM191") || model.contains("ONEPLUS 7 PRO") || dev.contains("GUACAMOLE");
+    }
+
     private View buildTab5NetHunterDrivers() {
         LinearLayout box = makePanel();
         box.addView(makeText("Rooted OnePlus & Kali NetHunter Kernel Driver / Firmware Center", 13f, Color.rgb(125, 243, 218), true));
+
+        LinearLayout holdBanner = new LinearLayout(this);
+        holdBanner.setOrientation(LinearLayout.VERTICAL);
+        holdBanner.setPadding(dp(8), dp(6), dp(8), dp(6));
+        holdBanner.setBackground(roundedBox(Color.rgb(42, 34, 16), Color.rgb(198, 152, 48), 7));
+        holdBanner.addView(makeText("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold", 11.5f, Color.rgb(252, 211, 77), true));
+        holdBanner.addView(makeText("USB-OTG & hardware bridge classes remain compiled and preserved. Privileged root/kernel/chroot operations are safely held on standby.", 10.2f, Color.rgb(238, 224, 185), false));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hlp.setMargins(0, dp(4), 0, dp(6));
+        box.addView(holdBanner, hlp);
+
         box.addView(makeText(
                 "Includes bundled open-source kernel firmware blobs inside this APK:\n"
                 + " • ath9k_htc/htc_9271-1.4.0.fw (Qualcomm Atheros AR9271 802.11n Monitor)\n"
@@ -826,6 +989,11 @@ public class MainActivity extends Activity {
 
         Button bAudit = makeButton("🔍 Audit OnePlus Kernel Modules, Firmware & NetHunter Tools", true);
         bAudit.setOnClickListener(v -> {
+            if (isOnePlus7ProHoldDevice()) {
+                setConsole("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold\nPrivileged root/kernel/chroot probes are safely paused on GM1911.");
+                setActivity("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold.");
+                return;
+            }
             setActivity("Auditing rooted OnePlus kernel & Kali NetHunter environment...");
             bg.execute(() -> {
                 String out = NetHunterRootBridge.auditKernelAndDrivers();
@@ -839,6 +1007,11 @@ public class MainActivity extends Activity {
 
         Button bInstallFw = makeButton("⚙️ Install Bundled AR9271 + BT 5.3 Firmware & Activate Kernel Drivers", true);
         bInstallFw.setOnClickListener(v -> {
+            if (isOnePlus7ProHoldDevice()) {
+                setConsole("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold\nPrivileged firmware/kernel writes are safely paused on GM1911.");
+                setActivity("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold.");
+                return;
+            }
             setActivity("Installing bundled firmware & activating NetHunter USB/RF drivers...");
             bg.execute(() -> {
                 String out = NetHunterRootBridge.installBundledFirmwareAndLoadDrivers(MainActivity.this);
@@ -853,6 +1026,11 @@ public class MainActivity extends Activity {
 
         Button bInstallChroot = makeButton("📦 Install SDR / LoRa / Monitor Packages in Kali NetHunter Chroot", false);
         bInstallChroot.setOnClickListener(v -> {
+            if (isOnePlus7ProHoldDevice()) {
+                setConsole("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold\nChroot modifications are safely paused on GM1911.");
+                setActivity("OnePlus 7 Pro Advanced Kernel Checks: Standby / On Hold.");
+                return;
+            }
             setActivity("Installing rtl-sdr, rtl-433, readsb, tshark, meshtastic, esptool in NetHunter chroot...");
             bg.execute(() -> {
                 String out = NetHunterRootBridge.installNetHunterChrootPackages();
@@ -878,7 +1056,7 @@ public class MainActivity extends Activity {
         LinearLayout nasUrlRow = new LinearLayout(this);
         nasUrlRow.setGravity(Gravity.CENTER_VERTICAL);
         nasUrlRow.addView(makeText("DEV-NAS: ", 11f, Color.rgb(125, 243, 218), true));
-        entryNasUrl = makeEdit(savedEndpoint(EndpointSettings.KEY_NAS_URL, EndpointSettings.DEFAULT_NAS_URL), "http://<tailscale-or-lan-ip>:18445");
+        entryNasUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_NAS_URL, "dev_nas_bridge_url", EndpointSettings.DEFAULT_NAS_URL), "http://<tailscale-or-lan-ip>:18445");
         watchEndpointField(entryNasUrl);
         nasUrlRow.addView(entryNasUrl, weight1());
         Button bRefreshNas = makeButton("⟳ Check NAS", true);
@@ -930,6 +1108,416 @@ public class MainActivity extends Activity {
         box.addView(launchRow2);
 
         return box;
+    }
+
+    // ------------------------------------------------------------------
+    // Tab 7 (UI Tab 8): Self-Hosted AURGA Private KVM & DEV-ROUTER Self-Update Hub
+    // ------------------------------------------------------------------
+
+    private View buildTab7AurgaAndUpdates() {
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+
+        // Card 1: AURGA Private KVM (Ethernet / Wi-Fi / 5G-LTE)
+        LinearLayout kvmCard = makePanel();
+        kvmCard.addView(makeText("AURGA Private KVM (Ethernet / Wi-Fi / 5G-LTE)", 13f, Color.rgb(125, 243, 218), true));
+        lblAurgaTransport = makeText("Detecting active Wi-Fi LAN vs 5G/LTE Tailscale path...", 10.5f, Color.rgb(175, 198, 224), true);
+        kvmCard.addView(lblAurgaTransport);
+
+        LinearLayout badgeRow = new LinearLayout(this);
+        badgeRow.setOrientation(LinearLayout.HORIZONTAL);
+
+        badgeAurgaLanBox = makeBadgePill("LAN / Wi-Fi Cloud", "CHECKING...");
+        lblAurgaLanState = (TextView) badgeAurgaLanBox.getChildAt(1);
+        badgeRow.addView(badgeAurgaLanBox, weight1());
+
+        badgeAurgaLteBox = makeBadgePill("5G / LTE Cloud", "CHECKING...");
+        lblAurgaLteState = (TextView) badgeAurgaLteBox.getChildAt(1);
+        badgeRow.addView(badgeAurgaLteBox, weight1());
+
+        badgeAurgaStreamBox = makeBadgePill("Direct KVM :36459", "CHECKING...");
+        lblAurgaStreamState = (TextView) badgeAurgaStreamBox.getChildAt(1);
+        badgeRow.addView(badgeAurgaStreamBox, weight1());
+        kvmCard.addView(badgeRow);
+
+        LinearLayout aurgaLanRow = new LinearLayout(this);
+        aurgaLanRow.setGravity(Gravity.CENTER_VERTICAL);
+        aurgaLanRow.addView(makeText("LAN Cloud: ", 10.5f, Color.rgb(125, 243, 218), true));
+        entryAurgaLanUrl = makeEdit(
+                savedEndpointWithJsonDefault(EndpointSettings.KEY_AURGA_LAN_URL, "aurga_cloud_lan_url", EndpointSettings.DEFAULT_AURGA_LAN_URL),
+                "http://dev-router.lan:18480");
+        watchEndpointField(entryAurgaLanUrl);
+        aurgaLanRow.addView(entryAurgaLanUrl, weight1());
+        kvmCard.addView(aurgaLanRow);
+
+        LinearLayout aurgaLteRow = new LinearLayout(this);
+        aurgaLteRow.setGravity(Gravity.CENTER_VERTICAL);
+        aurgaLteRow.addView(makeText("5G/LTE Cloud: ", 10.5f, Color.rgb(176, 198, 255), true));
+        entryAurgaLteUrl = makeEdit(
+                savedEndpointWithJsonDefault(EndpointSettings.KEY_AURGA_LTE_URL, "aurga_cloud_lte_url", EndpointSettings.DEFAULT_AURGA_LTE_URL),
+                "https://dev-node.example.ts.net:8448");
+        watchEndpointField(entryAurgaLteUrl);
+        aurgaLteRow.addView(entryAurgaLteUrl, weight1());
+        kvmCard.addView(aurgaLteRow);
+
+        Button btnOpenAurga = makeButton("🚀 Open AURGA Viewer (Copy Active LAN/LTE Server URL)", true);
+        btnOpenAurga.setOnClickListener(v -> openAurgaViewerWithActiveServerUrl());
+        LinearLayout.LayoutParams fullBtnLp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fullBtnLp1.setMargins(dp(3), dp(4), dp(3), dp(2));
+        kvmCard.addView(btnOpenAurga, fullBtnLp1);
+
+        LinearLayout kvmActRow = new LinearLayout(this);
+        Button btnBrowserKvm = makeButton("🌐 Open Browser Remote KVM", false);
+        btnBrowserKvm.setOnClickListener(v -> openBrowserRemoteKvm());
+        kvmActRow.addView(btnBrowserKvm, weight1());
+
+        Button btnProbeKvm = makeButton("🔄 Probe KVM & Hub", false);
+        btnProbeKvm.setOnClickListener(v -> refreshAurgaAndUpdaterStatus(true));
+        kvmActRow.addView(btnProbeKvm, weight1());
+        kvmCard.addView(kvmActRow);
+        outer.addView(kvmCard);
+
+        // Card 2: Self-Hosted DEV-ROUTER Update Engine
+        LinearLayout updCard = makePanel();
+        LinearLayout.LayoutParams cardGap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cardGap.setMargins(0, dp(7), 0, 0);
+        updCard.addView(makeText("Update from DEV-ROUTER (SHA-256 Verified · Zero Google Drive)", 12.8f, Color.rgb(125, 243, 218), true));
+
+        LinearLayout hubLanRow = new LinearLayout(this);
+        hubLanRow.setGravity(Gravity.CENTER_VERTICAL);
+        hubLanRow.addView(makeText("LAN Hub: ", 10.5f, Color.rgb(125, 243, 218), true));
+        entryUpdateLanUrl = makeEdit(
+                savedEndpointWithJsonDefault(EndpointSettings.KEY_UPDATE_LAN_URL, "update_hub_lan_url", EndpointSettings.DEFAULT_UPDATE_LAN_URL),
+                "http://updates.dev-router.lan:18488");
+        watchEndpointField(entryUpdateLanUrl);
+        hubLanRow.addView(entryUpdateLanUrl, weight1());
+        updCard.addView(hubLanRow);
+
+        LinearLayout hubLteRow = new LinearLayout(this);
+        hubLteRow.setGravity(Gravity.CENTER_VERTICAL);
+        hubLteRow.addView(makeText("5G/LTE Hub: ", 10.5f, Color.rgb(176, 198, 255), true));
+        entryUpdateLteUrl = makeEdit(
+                savedEndpointWithJsonDefault(EndpointSettings.KEY_UPDATE_LTE_URL, "update_hub_lte_url", EndpointSettings.DEFAULT_UPDATE_LTE_URL),
+                "https://dev-node.example.ts.net:8488");
+        watchEndpointField(entryUpdateLteUrl);
+        hubLteRow.addView(entryUpdateLteUrl, weight1());
+        updCard.addView(hubLteRow);
+
+        lblDevRouterUpdateStatus = makeText(
+                "Installed: DEV-APP v" + installedVersionName() + " (code " + installedVersionCode() + ")\n"
+                + "Tap 'Check & Pull Update from DEV-ROUTER' to verify LAN / 5G-LTE release manifest & SHA-256.",
+                10.5f, Color.rgb(218, 234, 250), false);
+        lblDevRouterUpdateStatus.setTypeface(Typeface.MONOSPACE);
+        lblDevRouterUpdateStatus.setPadding(dp(8), dp(6), dp(8), dp(6));
+        lblDevRouterUpdateStatus.setBackground(roundedBox(Color.rgb(11, 16, 24), Color.rgb(38, 55, 75), 6));
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ulp.setMargins(0, dp(4), 0, dp(5));
+        updCard.addView(lblDevRouterUpdateStatus, ulp);
+
+        Button btnPullUpdate = makeButton("⬇️ Check & Pull Update from DEV-ROUTER", true);
+        btnPullUpdate.setOnClickListener(v -> checkAndPullDevRouterUpdate(true));
+        LinearLayout.LayoutParams fullBtnLp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        fullBtnLp2.setMargins(dp(3), dp(2), dp(3), dp(2));
+        updCard.addView(btnPullUpdate, fullBtnLp2);
+
+        LinearLayout bridgeAppsRow = new LinearLayout(this);
+        Button btnOpenDevNet = makeButton("📲 Open DEV-NET Mobile", false);
+        btnOpenDevNet.setOnClickListener(v -> openCompanionPackage("com.wilko.devnet.mobile", "DEV-NET Mobile"));
+        bridgeAppsRow.addView(btnOpenDevNet, weight1());
+
+        Button btnOpenHubPortal = makeButton("🗂 Open Release Portal", false);
+        btnOpenHubPortal.setOnClickListener(v -> {
+            String url = isOnWifiLanTransport() ? getUpdateLanUrl() : getUpdateLteUrl();
+            openExternalNasUrl(url, "DEV-ROUTER Release Hub");
+        });
+        bridgeAppsRow.addView(btnOpenHubPortal, weight1());
+        updCard.addView(bridgeAppsRow);
+
+        outer.addView(updCard, cardGap);
+        return outer;
+    }
+
+    private LinearLayout makeBadgePill(String heading, String initialState) {
+        LinearLayout pill = new LinearLayout(this);
+        pill.setOrientation(LinearLayout.VERTICAL);
+        pill.setPadding(dp(7), dp(5), dp(7), dp(5));
+        pill.setBackground(roundedBox(Color.rgb(24, 29, 38), Color.rgb(52, 62, 76), 8));
+        pill.addView(makeText(heading, 9.2f, Color.rgb(155, 176, 202), true));
+        pill.addView(makeText(initialState, 10.2f, Color.rgb(170, 186, 206), true));
+        return pill;
+    }
+
+    private void styleBadgePill(LinearLayout box, TextView stateView, boolean online, String label) {
+        if (box == null || stateView == null) return;
+        box.setBackground(roundedBox(
+                online ? Color.rgb(18, 52, 46) : Color.rgb(26, 32, 44),
+                online ? Color.rgb(52, 168, 138) : Color.rgb(66, 80, 102),
+                8));
+        stateView.setText(label);
+        stateView.setTextColor(online ? Color.rgb(110, 245, 208) : Color.rgb(168, 184, 205));
+    }
+
+    private boolean isOnWifiLanTransport() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            for (Network net : cm.getAllNetworks()) {
+                NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private String getAurgaLanUrl() {
+        persistEndpointSettings();
+        if (entryAurgaLanUrl != null) {
+            return EndpointSettings.clean(entryAurgaLanUrl.getText().toString(),
+                    bundledDefault("aurga_cloud_lan_url", EndpointSettings.DEFAULT_AURGA_LAN_URL));
+        }
+        return savedEndpointWithJsonDefault(EndpointSettings.KEY_AURGA_LAN_URL, "aurga_cloud_lan_url", EndpointSettings.DEFAULT_AURGA_LAN_URL);
+    }
+
+    private String getAurgaLteUrl() {
+        persistEndpointSettings();
+        if (entryAurgaLteUrl != null) {
+            return EndpointSettings.clean(entryAurgaLteUrl.getText().toString(),
+                    bundledDefault("aurga_cloud_lte_url", EndpointSettings.DEFAULT_AURGA_LTE_URL));
+        }
+        return savedEndpointWithJsonDefault(EndpointSettings.KEY_AURGA_LTE_URL, "aurga_cloud_lte_url", EndpointSettings.DEFAULT_AURGA_LTE_URL);
+    }
+
+    private String getUpdateLanUrl() {
+        persistEndpointSettings();
+        if (entryUpdateLanUrl != null) {
+            return EndpointSettings.clean(entryUpdateLanUrl.getText().toString(),
+                    bundledDefault("update_hub_lan_url", EndpointSettings.DEFAULT_UPDATE_LAN_URL));
+        }
+        return savedEndpointWithJsonDefault(EndpointSettings.KEY_UPDATE_LAN_URL, "update_hub_lan_url", EndpointSettings.DEFAULT_UPDATE_LAN_URL);
+    }
+
+    private String getUpdateLteUrl() {
+        persistEndpointSettings();
+        if (entryUpdateLteUrl != null) {
+            return EndpointSettings.clean(entryUpdateLteUrl.getText().toString(),
+                    bundledDefault("update_hub_lte_url", EndpointSettings.DEFAULT_UPDATE_LTE_URL));
+        }
+        return savedEndpointWithJsonDefault(EndpointSettings.KEY_UPDATE_LTE_URL, "update_hub_lte_url", EndpointSettings.DEFAULT_UPDATE_LTE_URL);
+    }
+
+    private int installedVersionCode() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (Build.VERSION.SDK_INT >= 28) {
+                return (int) pi.getLongVersionCode();
+            }
+            return pi.versionCode;
+        } catch (Exception e) {
+            return 250;
+        }
+    }
+
+    private String installedVersionName() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return pi.versionName != null ? pi.versionName : "2.5.0";
+        } catch (Exception e) {
+            return "2.5.0";
+        }
+    }
+
+    private void refreshAurgaAndUpdaterStatus(final boolean manualLog) {
+        final boolean onWifi = isOnWifiLanTransport();
+        final String aurgaLan = getAurgaLanUrl();
+        final String aurgaLte = getAurgaLteUrl();
+        final String streamLte = bundledDefault("aurga_stream_lte_endpoint", EndpointSettings.DEFAULT_AURGA_STREAM_LTE);
+        final String hubLan = getUpdateLanUrl();
+        final String hubLte = getUpdateLteUrl();
+        final String hubTsHttp = bundledDefault("update_hub_ts_http_url", EndpointSettings.DEFAULT_UPDATE_TS_HTTP_URL);
+        final int curCode = installedVersionCode();
+        final String curName = installedVersionName();
+
+        if (lblAurgaTransport != null) {
+            lblAurgaTransport.setText(onWifi
+                    ? "ACTIVE TRANSPORT: WI-FI / LAN (Preferring DEV-ROUTER LAN Gateway)"
+                    : "ACTIVE TRANSPORT: 5G / LTE + TAILSCALE HTTPS");
+        }
+
+        bg.execute(() -> {
+            final DevRouterUpdater.KvmReachability kvm = DevRouterUpdater.probeAurgaKvm(aurgaLan, aurgaLte, streamLte);
+            final List<String> hubOrder = DevRouterUpdater.orderedHubBases(hubLan, hubLte, hubTsHttp, !onWifi);
+            final DevRouterUpdater.ManifestProbeResult probe = DevRouterUpdater.probeManifestMultiPath(hubOrder, getPackageName());
+
+            ui.post(() -> {
+                lastKvmReachability = kvm;
+                styleBadgePill(badgeAurgaLanBox, lblAurgaLanState, kvm.lanCloudOnline, kvm.lanCloudOnline ? "ONLINE (:18480)" : "OFFLINE");
+                styleBadgePill(badgeAurgaLteBox, lblAurgaLteState, kvm.lteCloudOnline, kvm.lteCloudOnline ? "ONLINE (:8448)" : "STANDBY");
+                styleBadgePill(badgeAurgaStreamBox, lblAurgaStreamState, kvm.directStreamOnline, kvm.directStreamOnline ? "READY (:36459)" : "RELAY ARMED");
+
+                if (lblDevRouterUpdateStatus != null) {
+                    if (probe.ok && probe.release != null) {
+                        DevRouterUpdater.ReleaseInfo r = probe.release;
+                        String state = r.versionCode > curCode
+                                ? ("UPDATE AVAILABLE (" + curName + " -> " + r.versionName + ")")
+                                : "UP TO DATE (SHA-256 Published & Verified)";
+                        String txt = "Status       : " + state + "\n"
+                                + "Installed    : DEV-APP v" + curName + " (code " + curCode + ")\n"
+                                + "DEV-ROUTER   : v" + r.versionName + " (code " + r.versionCode + ") · " + (r.sizeBytes / 1024) + " KiB\n"
+                                + "Active Path  : " + probe.activePathLabel + " (" + probe.activeHubBaseUrl + ")\n"
+                                + "SHA-256      : " + r.sha256;
+                        lblDevRouterUpdateStatus.setText(txt);
+                        if (manualLog) {
+                            setConsole("# AURGA Private KVM & DEV-ROUTER Self-Update Hub\n"
+                                    + "• LAN Cloud (" + aurgaLan + "): " + (kvm.lanCloudOnline ? "ONLINE" : "OFFLINE") + "\n"
+                                    + "• 5G/LTE Cloud (" + aurgaLte + "): " + (kvm.lteCloudOnline ? "ONLINE" : "STANDBY") + "\n"
+                                    + "• Direct KVM Stream (:36459): " + (kvm.directStreamOnline ? "READY" : "RELAY ARMED") + "\n\n"
+                                    + txt);
+                            setActivity("DEV-ROUTER Hub verified over " + probe.activePathLabel + ".");
+                        }
+                    } else {
+                        String errTxt = "Installed    : DEV-APP v" + curName + " (code " + curCode + ")\n"
+                                + "DEV-ROUTER   : Unreachable (" + probe.error + ")\n"
+                                + "Tip          : Connect to DEV-ROUTER Wi-Fi or enable Tailscale VPN for 5G/LTE.";
+                        lblDevRouterUpdateStatus.setText(errTxt);
+                        if (manualLog) setActivity("DEV-ROUTER Hub check: " + probe.error);
+                    }
+                }
+            });
+        });
+    }
+
+    private void openAurgaViewerWithActiveServerUrl() {
+        boolean onWifi = isOnWifiLanTransport();
+        String chosenUrl;
+        if (lastKvmReachability != null) {
+            chosenUrl = lastKvmReachability.recommendedServerUrl(onWifi);
+        } else {
+            chosenUrl = onWifi ? getAurgaLanUrl() : getAurgaLteUrl();
+        }
+        try {
+            ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cb != null) {
+                cb.setPrimaryClip(ClipData.newPlainText("AURGA Private Cloud URL", chosenUrl));
+            }
+        } catch (Exception ignored) {
+        }
+        String modeLabel = onWifi ? "LAN/Wi-Fi" : "5G/LTE";
+        Toast.makeText(this, "Copied " + modeLabel + " Private Cloud URL: " + chosenUrl, Toast.LENGTH_LONG).show();
+        Intent launch = getPackageManager().getLaunchIntentForPackage("com.qstec.aurgaviewer");
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            setActivity("Copied " + modeLabel + " URL (" + chosenUrl + ") & opened AURGA Viewer.");
+        } else {
+            setActivity("Copied " + chosenUrl + " — install AURGA Viewer from DEV-ROUTER Release Hub.");
+            openExternalNasUrl((onWifi ? getUpdateLanUrl() : getUpdateLteUrl()) + "/files/AURGA-Viewer-Android.apk", "AURGA Viewer APK");
+        }
+    }
+
+    private void openBrowserRemoteKvm() {
+        boolean onWifi = isOnWifiLanTransport();
+        boolean useLan = onWifi && (lastKvmReachability == null || lastKvmReachability.lanCloudOnline);
+        String url = useLan
+                ? bundledDefault("browser_kvm_lan_url", getUpdateLanUrl() + "/kvm")
+                : bundledDefault("browser_kvm_lte_url", getUpdateLteUrl() + "/kvm");
+        openExternalNasUrl(url, "DEV-NODE Browser Remote KVM");
+    }
+
+    private void openCompanionPackage(String pkgName, String title) {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(pkgName);
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+            setActivity("Opened " + title + ".");
+        } else {
+            setActivity(title + " is not installed yet — opening DEV-ROUTER Update Hub.");
+            openExternalNasUrl(isOnWifiLanTransport() ? getUpdateLanUrl() : getUpdateLteUrl(), "DEV-ROUTER Release Hub");
+        }
+    }
+
+    private void checkAndPullDevRouterUpdate(final boolean verifyDownloadEvenIfCurrent) {
+        final boolean onWifi = isOnWifiLanTransport();
+        final String hubLan = getUpdateLanUrl();
+        final String hubLte = getUpdateLteUrl();
+        final String hubTsHttp = bundledDefault("update_hub_ts_http_url", EndpointSettings.DEFAULT_UPDATE_TS_HTTP_URL);
+        final int curCode = installedVersionCode();
+        final String curName = installedVersionName();
+
+        setActivity("Checking DEV-ROUTER Update Hub (" + (onWifi ? "LAN -> 5G/LTE" : "5G/LTE -> LAN") + ")...");
+        if (lblDevRouterUpdateStatus != null) {
+            lblDevRouterUpdateStatus.setText("Checking DEV-ROUTER manifest & verifying cryptographic SHA-256...");
+        }
+
+        bg.execute(() -> {
+            List<String> hubOrder = DevRouterUpdater.orderedHubBases(hubLan, hubLte, hubTsHttp, !onWifi);
+            DevRouterUpdater.ManifestProbeResult probe = DevRouterUpdater.probeManifestMultiPath(hubOrder, getPackageName());
+            if (!probe.ok || probe.release == null) {
+                final String err = "DEV-ROUTER Update Hub unreachable: " + probe.error;
+                ui.post(() -> {
+                    if (lblDevRouterUpdateStatus != null) lblDevRouterUpdateStatus.setText(err);
+                    setActivity(err);
+                });
+                return;
+            }
+            final DevRouterUpdater.ReleaseInfo rel = probe.release;
+            try {
+                File verifiedFile = null;
+                if (rel.versionCode > curCode || verifyDownloadEvenIfCurrent) {
+                    verifiedFile = DevRouterUpdater.downloadAndVerifyApk(
+                            rel,
+                            probe.activeHubBaseUrl,
+                            !onWifi,
+                            DevRouterFileProvider.updatesDir(MainActivity.this));
+                }
+                final File fVerified = verifiedFile;
+                ui.post(() -> {
+                    boolean newer = rel.versionCode > curCode;
+                    String msg = "Status       : " + (newer
+                            ? "100% SHA-256 VERIFIED — Launching Upgrade"
+                            : "UP TO DATE · 100% SHA-256 VERIFIED (" + (fVerified != null ? (fVerified.length() / 1024) + " KiB verified" : "current") + ")") + "\n"
+                            + "Installed    : DEV-APP v" + curName + " (code " + curCode + ")\n"
+                            + "DEV-ROUTER   : v" + rel.versionName + " (code " + rel.versionCode + ")\n"
+                            + "Active Path  : " + probe.activePathLabel + " (" + probe.activeHubBaseUrl + ")\n"
+                            + "SHA-256      : " + rel.sha256;
+                    if (lblDevRouterUpdateStatus != null) lblDevRouterUpdateStatus.setText(msg);
+                    setConsole("# DEV-ROUTER Self-Update Verification\n" + msg);
+                    setActivity(newer
+                            ? ("Verified DEV-APP v" + rel.versionName + " over " + probe.activePathLabel + " — starting installer.")
+                            : ("DEV-APP v" + curName + " verified 100% against DEV-ROUTER over " + probe.activePathLabel + "!"));
+                    if (newer && fVerified != null) {
+                        launchVerifiedApkInstallIntent(fVerified, rel.sha256);
+                    }
+                });
+            } catch (Exception e) {
+                final String fail = "DEV-ROUTER Update verification failed: " + e.getMessage();
+                ui.post(() -> {
+                    if (lblDevRouterUpdateStatus != null) lblDevRouterUpdateStatus.setText(fail);
+                    setConsole("# DEV-ROUTER Update Error\n" + fail);
+                    setActivity(fail);
+                });
+            }
+        });
+    }
+
+    private void launchVerifiedApkInstallIntent(File verifiedApk, String sha256Hex) {
+        pendingVerifiedUpdateApk = verifiedApk;
+        pendingVerifiedUpdateSha = sha256Hex;
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            Toast.makeText(this, "Allow DEV-APP to install verified updates from DEV-ROUTER.", Toast.LENGTH_LONG).show();
+            startActivityForResult(
+                    new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())),
+                    REQ_ALLOW_INSTALL_PACKAGES);
+            return;
+        }
+        Uri contentUri = DevRouterFileProvider.uriForDigest(sha256Hex);
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(contentUri, DevRouterFileProvider.APK_MIME);
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        startActivity(install);
     }
 
     private String getNasBaseUrl() {
@@ -1122,7 +1710,7 @@ public class MainActivity extends Activity {
         LinearLayout bridgeRow = new LinearLayout(this);
         bridgeRow.setGravity(Gravity.CENTER_VERTICAL);
         bridgeRow.addView(makeText("DEV-NODE: ", 10.2f, Color.rgb(125, 243, 218), true));
-        entryBridgeUrl = makeEdit(savedEndpoint(EndpointSettings.KEY_BRIDGE_URL, EndpointSettings.DEFAULT_BRIDGE_URL), "DEV-NODE USB-reverse / Tailscale :18443 URL");
+        entryBridgeUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_BRIDGE_URL, "rf_lab_lan_url", EndpointSettings.DEFAULT_BRIDGE_URL), "DEV-NODE USB-reverse / Tailscale :18443 URL");
         watchEndpointField(entryBridgeUrl);
         entryBridgeUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         bridgeRow.addView(entryBridgeUrl, weight1());
@@ -1133,22 +1721,22 @@ public class MainActivity extends Activity {
 
         LinearLayout urlRow = new LinearLayout(this);
         urlRow.setGravity(Gravity.CENTER_VERTICAL);
-        urlRow.addView(makeText("RTX 5080: ", 10.2f, Color.rgb(145, 168, 196), true));
-        entryOllamaUrl = makeEdit(savedEndpoint(EndpointSettings.KEY_OLLAMA_URL, EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-DAD Tailscale/LAN Ollama URL");
+        urlRow.addView(makeText("DEV-BRAIN: ", 10.2f, Color.rgb(145, 168, 196), true));
+        entryOllamaUrl = makeEdit(savedEndpointWithJsonDefault(EndpointSettings.KEY_OLLAMA_URL, "dad_ollama_lan_url", EndpointSettings.DEFAULT_OLLAMA_URL), "DEV-DAD RTX 5080 / DEV-SON RTX 3070 Ti Ollama URL");
         watchEndpointField(entryOllamaUrl);
         entryOllamaUrl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.8f);
         urlRow.addView(entryOllamaUrl, weight1());
 
         spinnerAiModel = new Spinner(this);
         ArrayAdapter<String> ad = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
-                new String[]{"qwen3.5:9b", "gpt-oss:20b", "gemma4:12b"});
+                new String[]{"qwen3.5:9b", "qwen2.5-coder:7b", "gpt-oss:20b", "gemma4:12b"});
         spinnerAiModel.setAdapter(ad);
         urlRow.addView(spinnerAiModel);
         pane.addView(urlRow);
 
         consoleScroll = new ScrollView(this);
         consoleScroll.setBackground(roundedBox(Color.rgb(10, 15, 22), Color.rgb(37, 53, 73), 7));
-        consoleView = makeText("DEV-OPS v2.4.0 ready.\nConnect via USB adb-reverse (127.0.0.1:18443 / :11434 / :18445), plug in USB-C OTG gear, OR connect over Tailscale to stream all 8 DEV-NODE radios, RTX 5080 AI & DEV-NAS!", 11f, Color.rgb(225, 236, 248), false);
+        consoleView = makeText("DEV-APP v2.5.0 ready.\nRF Lab (:18443), DEV-NAS Vault (:18445), Dual-GPU DEV-BRAIN (:11434 / :11436), Self-Hosted AURGA Private KVM (:18480 / :8448) & DEV-ROUTER Self-Updater (:18488 / :8488) armed.", 11f, Color.rgb(225, 236, 248), false);
         consoleView.setTypeface(Typeface.MONOSPACE);
         consoleView.setPadding(dp(8), dp(6), dp(8), dp(6));
         consoleScroll.addView(consoleView);

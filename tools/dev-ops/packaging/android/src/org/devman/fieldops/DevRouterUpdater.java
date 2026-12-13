@@ -1,0 +1,520 @@
+package org.devman.fieldops;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Self-Hosted DEV-ROUTER Update & AURGA Private KVM Probe Engine.
+ * Zero external JSON library dependencies in core parser/SHA-256 routines so JVM unit tests run natively.
+ */
+public final class DevRouterUpdater {
+    public static final long MAX_APK_BYTES = 128L * 1024L * 1024L;
+
+    private DevRouterUpdater() {
+    }
+
+    public static final class ReleaseInfo {
+        public final String packageName;
+        public final String filename;
+        public final int versionCode;
+        public final String versionName;
+        public final String sha256;
+        public final long sizeBytes;
+        public final String urlLan;
+        public final String urlLanNode;
+        public final String urlLteHttps;
+        public final String urlLteTailscale;
+
+        public ReleaseInfo(String packageName, String filename, int versionCode, String versionName,
+                           String sha256, long sizeBytes, String urlLan, String urlLanNode,
+                           String urlLteHttps, String urlLteTailscale) {
+            this.packageName = packageName;
+            this.filename = filename;
+            this.versionCode = versionCode;
+            this.versionName = versionName;
+            this.sha256 = sha256;
+            this.sizeBytes = sizeBytes;
+            this.urlLan = urlLan;
+            this.urlLanNode = urlLanNode;
+            this.urlLteHttps = urlLteHttps;
+            this.urlLteTailscale = urlLteTailscale;
+        }
+
+        public List<String> orderedDownloadUrls(String activeHubBase, boolean preferCellularLte) {
+            Set<String> urls = new LinkedHashSet<>();
+            if (activeHubBase != null && !activeHubBase.isEmpty() && filename != null && !filename.isEmpty()) {
+                String cleanBase = activeHubBase.endsWith("/")
+                        ? activeHubBase.substring(0, activeHubBase.length() - 1)
+                        : activeHubBase;
+                urls.add(cleanBase + "/files/" + filename);
+            }
+            if (preferCellularLte) {
+                addIfValid(urls, urlLteHttps);
+                addIfValid(urls, urlLteTailscale);
+                addIfValid(urls, urlLan);
+                addIfValid(urls, urlLanNode);
+            } else {
+                addIfValid(urls, urlLan);
+                addIfValid(urls, urlLanNode);
+                addIfValid(urls, urlLteHttps);
+                addIfValid(urls, urlLteTailscale);
+            }
+            return new ArrayList<>(urls);
+        }
+
+        private static void addIfValid(Set<String> set, String u) {
+            if (u != null && (u.startsWith("http://") || u.startsWith("https://"))) {
+                set.add(u);
+            }
+        }
+    }
+
+    public static final class ManifestProbeResult {
+        public final boolean ok;
+        public final String activePathLabel;
+        public final String activeHubBaseUrl;
+        public final ReleaseInfo release;
+        public final String error;
+
+        public ManifestProbeResult(boolean ok, String activePathLabel, String activeHubBaseUrl,
+                                   ReleaseInfo release, String error) {
+            this.ok = ok;
+            this.activePathLabel = activePathLabel;
+            this.activeHubBaseUrl = activeHubBaseUrl;
+            this.release = release;
+            this.error = error;
+        }
+    }
+
+    public static final class KvmReachability {
+        public final boolean lanCloudOnline;
+        public final boolean lteCloudOnline;
+        public final boolean directStreamOnline;
+        public final String lanCloudUrl;
+        public final String lteCloudUrl;
+        public final String streamEndpoint;
+
+        public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
+                               String lanCloudUrl, String lteCloudUrl, String streamEndpoint) {
+            this.lanCloudOnline = lanCloudOnline;
+            this.lteCloudOnline = lteCloudOnline;
+            this.directStreamOnline = directStreamOnline;
+            this.lanCloudUrl = lanCloudUrl;
+            this.lteCloudUrl = lteCloudUrl;
+            this.streamEndpoint = streamEndpoint;
+        }
+
+        public String recommendedServerUrl(boolean onWifiLan) {
+            if (onWifiLan && lanCloudOnline) return lanCloudUrl;
+            if (lteCloudOnline) return lteCloudUrl;
+            if (lanCloudOnline) return lanCloudUrl;
+            return onWifiLan ? lanCloudUrl : lteCloudUrl;
+        }
+    }
+
+    public static boolean isValidSha256Hex(String digest) {
+        if (digest == null || digest.length() != 64) return false;
+        for (int i = 0; i < 64; i++) {
+            char c = digest.charAt(i);
+            boolean hex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!hex) return false;
+        }
+        return true;
+    }
+
+    public static String sha256Hex(byte[] data) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] out = md.digest(data);
+            return bytesToHex(out);
+        } catch (Exception e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    public static String fileSha256Hex(File file) throws IOException {
+        if (file == null || !file.isFile()) {
+            throw new IOException("APK file missing for SHA-256 verification");
+        }
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[65536];
+            try (InputStream in = new FileInputStream(file)) {
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    md.update(buf, 0, n);
+                }
+            }
+            return bytesToHex(md.digest());
+        } catch (IOException ioe) {
+            throw ioe;
+        } catch (Exception e) {
+            throw new IOException("SHA-256 computation failed", e);
+        }
+    }
+
+    public static void verifyFileSha256OrThrow(File file, String expectedSha256) throws IOException {
+        if (!isValidSha256Hex(expectedSha256)) {
+            throw new SecurityException("Manifest SHA-256 digest is invalid or missing");
+        }
+        String exp = expectedSha256.toLowerCase(Locale.US);
+        String actual = fileSha256Hex(file);
+        if (!exp.equals(actual)) {
+            throw new SecurityException("Tampered or corrupted APK rejected: expected SHA-256 " + exp + " but got " + actual);
+        }
+    }
+
+    /**
+     * Parses /api/manifest.json for the given Android packageName (e.g. "org.devman.fieldops").
+     */
+    public static ReleaseInfo parseManifestForPackage(String manifestJson, String packageName) {
+        if (manifestJson == null || packageName == null || packageName.isEmpty()) {
+            return null;
+        }
+        String block = extractPackageObjectBlock(manifestJson, packageName);
+        if (block == null) {
+            return null;
+        }
+        String sha = extractJsonString(block, "sha256");
+        if (!isValidSha256Hex(sha)) {
+            return null;
+        }
+        String filename = extractJsonString(block, "filename");
+        String verName = extractJsonString(block, "version_name");
+        int verCode = (int) extractJsonLong(block, "version_code", 0L);
+        long sizeBytes = extractJsonLong(block, "size_bytes", 0L);
+
+        String urlsBlock = extractSubObject(block, "urls");
+        String src = urlsBlock != null ? urlsBlock : block;
+        String urlLan = extractJsonString(src, "lan");
+        String urlLanNode = extractJsonString(src, "lan_node");
+        String urlLteHttps = extractJsonString(src, "lte_https");
+        String urlLteTs = extractJsonString(src, "lte_tailscale");
+
+        return new ReleaseInfo(
+                packageName,
+                filename != null ? filename : "",
+                verCode,
+                verName != null ? verName : "",
+                sha.toLowerCase(Locale.US),
+                sizeBytes,
+                urlLan != null ? urlLan : "",
+                urlLanNode != null ? urlLanNode : "",
+                urlLteHttps != null ? urlLteHttps : "",
+                urlLteTs != null ? urlLteTs : ""
+        );
+    }
+
+    private static String extractPackageObjectBlock(String json, String packageName) {
+        String needle = "\"package_name\"";
+        int idx = 0;
+        while ((idx = json.indexOf(needle, idx)) >= 0) {
+            int objStart = findEnclosingObjectStart(json, idx);
+            int objEnd = objStart >= 0 ? findMatchingBrace(json, objStart) : -1;
+            if (objStart >= 0 && objEnd > objStart) {
+                String candidate = json.substring(objStart, objEnd + 1);
+                String pkg = extractJsonString(candidate, "package_name");
+                if (packageName.equals(pkg)) {
+                    return candidate;
+                }
+            }
+            idx += needle.length();
+        }
+        // Also check apps map key e.g. "org.devnet.mobile": { ... }
+        String keyNeedle = "\"" + packageName + "\"";
+        int kIdx = json.indexOf(keyNeedle);
+        if (kIdx >= 0) {
+            int brace = json.indexOf('{', kIdx + keyNeedle.length());
+            if (brace >= 0) {
+                int end = findMatchingBrace(json, brace);
+                if (end > brace) {
+                    return json.substring(brace, end + 1);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String extractSubObject(String json, String key) {
+        String needle = "\"" + key + "\"";
+        int idx = json.indexOf(needle);
+        if (idx < 0) return null;
+        int brace = json.indexOf('{', idx + needle.length());
+        if (brace < 0) return null;
+        int end = findMatchingBrace(json, brace);
+        return end > brace ? json.substring(brace, end + 1) : null;
+    }
+
+    private static int findEnclosingObjectStart(String s, int pos) {
+        int depth = 0;
+        boolean inStr = false;
+        for (int i = pos; i >= 0; i--) {
+            char c = s.charAt(i);
+            if (c == '"' && (i == 0 || s.charAt(i - 1) != '\\')) {
+                inStr = !inStr;
+                continue;
+            }
+            if (inStr) continue;
+            if (c == '}') depth++;
+            else if (c == '{') {
+                if (depth == 0) return i;
+                depth--;
+            }
+        }
+        return -1;
+    }
+
+    private static int findMatchingBrace(String s, int openBrace) {
+        int depth = 0;
+        boolean inStr = false;
+        for (int i = openBrace; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '"' && (i == 0 || s.charAt(i - 1) != '\\')) {
+                inStr = !inStr;
+                continue;
+            }
+            if (inStr) continue;
+            if (c == '{') depth++;
+            else if (c == '}') {
+                depth--;
+                if (depth == 0) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String extractJsonString(String block, String key) {
+        Pattern p = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]*)\"");
+        Matcher m = p.matcher(block);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private static long extractJsonLong(String block, String key, long fallback) {
+        Pattern p = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*(-?[0-9]+)");
+        Matcher m = p.matcher(block);
+        if (m.find()) {
+            try {
+                return Long.parseLong(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return fallback;
+    }
+
+    public static List<String> orderedHubBases(String lanUrl, String lteHttpsUrl, String tsHttpUrl, boolean preferCellularLte) {
+        Set<String> out = new LinkedHashSet<>();
+        if (preferCellularLte) {
+            addBase(out, lteHttpsUrl);
+            addBase(out, tsHttpUrl);
+            addBase(out, lanUrl);
+        } else {
+            addBase(out, lanUrl);
+            addBase(out, lteHttpsUrl);
+            addBase(out, tsHttpUrl);
+        }
+        return new ArrayList<>(out);
+    }
+
+    private static void addBase(Set<String> set, String raw) {
+        if (raw == null) return;
+        String c = raw.trim();
+        while (c.endsWith("/")) c = c.substring(0, c.length() - 1);
+        if (c.startsWith("http://") || c.startsWith("https://")) {
+            set.add(c);
+        }
+    }
+
+    public static String classifyPathLabel(String baseUrl) {
+        if (baseUrl == null) return "UNKNOWN";
+        String lower = baseUrl.toLowerCase(Locale.US);
+        if (lower.startsWith("https://") || lower.contains(".ts.net") || lower.contains(":8488") || lower.contains(":8448")) {
+            return "5G/LTE Tailscale HTTPS";
+        }
+        if (lower.contains("100.")) {
+            return "5G/LTE Tailscale Direct";
+        }
+        return "LAN / Wi-Fi (DEV-ROUTER)";
+    }
+
+    public static ManifestProbeResult probeManifestMultiPath(List<String> hubBases, String packageName) {
+        String lastErr = "No Update Hub URLs configured";
+        for (String base : hubBases) {
+            HttpURLConnection conn = null;
+            try {
+                boolean isLan = !base.startsWith("https://") && !base.contains("100.");
+                conn = (HttpURLConnection) new URL(base + "/api/manifest.json").openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(isLan ? 2200 : 5000);
+                conn.setReadTimeout(isLan ? 3500 : 7500);
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    lastErr = base + " returned HTTP " + code;
+                    continue;
+                }
+                String body = readText(conn.getInputStream());
+                ReleaseInfo rel = parseManifestForPackage(body, packageName);
+                if (rel == null) {
+                    lastErr = "Package " + packageName + " not published yet on " + base;
+                    continue;
+                }
+                return new ManifestProbeResult(true, classifyPathLabel(base), base, rel, "");
+            } catch (Exception e) {
+                lastErr = base + ": " + e.getClass().getSimpleName();
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        return new ManifestProbeResult(false, "OFFLINE", "", null, lastErr);
+    }
+
+    public static File downloadAndVerifyApk(ReleaseInfo rel, String activeHubBase, boolean preferCellularLte, File targetDir) throws IOException {
+        if (rel == null || !isValidSha256Hex(rel.sha256)) {
+            throw new IOException("Invalid release metadata");
+        }
+        if (!targetDir.isDirectory() && !targetDir.mkdirs() && !targetDir.isDirectory()) {
+            throw new IOException("Unable to create update staging directory");
+        }
+        File finalApk = new File(targetDir, rel.sha256 + ".apk");
+        if (finalApk.isFile()) {
+            try {
+                verifyFileSha256OrThrow(finalApk, rel.sha256);
+                return finalApk;
+            } catch (Exception ignored) {
+                finalApk.delete();
+            }
+        }
+
+        List<String> urls = rel.orderedDownloadUrls(activeHubBase, preferCellularLte);
+        IOException lastEx = new IOException("No reachable download URL for " + rel.filename);
+        for (String dlUrl : urls) {
+            HttpURLConnection conn = null;
+            File tmp = null;
+            try {
+                conn = (HttpURLConnection) new URL(dlUrl).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(30000);
+                conn.setRequestProperty("Accept-Encoding", "identity");
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    throw new IOException("HTTP " + code + " from " + dlUrl);
+                }
+                tmp = File.createTempFile("pull-", ".tmp", targetDir);
+                long total = 0L;
+                byte[] buf = new byte[65536];
+                try (InputStream in = conn.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        total += n;
+                        if (total > MAX_APK_BYTES) {
+                            throw new IOException("APK exceeded safety size limit");
+                        }
+                        out.write(buf, 0, n);
+                    }
+                }
+                if (total <= 0) {
+                    throw new IOException("Empty APK response");
+                }
+                verifyFileSha256OrThrow(tmp, rel.sha256);
+                if (finalApk.exists()) finalApk.delete();
+                if (!tmp.renameTo(finalApk)) {
+                    throw new IOException("Failed staging verified APK");
+                }
+                return finalApk;
+            } catch (SecurityException se) {
+                if (tmp != null) tmp.delete();
+                throw se;
+            } catch (IOException ioe) {
+                if (tmp != null) tmp.delete();
+                lastEx = ioe;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        throw lastEx;
+    }
+
+    public static boolean probeHttpHealth(String baseUrl, int timeoutMs) {
+        if (baseUrl == null || baseUrl.isEmpty()) return false;
+        HttpURLConnection conn = null;
+        try {
+            String u = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+            conn = (HttpURLConnection) new URL(u + "/api/health").openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
+            int code = conn.getResponseCode();
+            if (code != 200) return false;
+            String body = readText(conn.getInputStream());
+            return body.contains("\"ok\":true") || body.contains("\"ok\": true");
+        } catch (Exception ignored) {
+            return false;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    public static boolean probeTcpPort(String host, int port, int timeoutMs) {
+        if (host == null || host.isEmpty() || port <= 0) return false;
+        try (Socket s = new Socket()) {
+            s.connect(new InetSocketAddress(host, port), timeoutMs);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static KvmReachability probeAurgaKvm(String lanCloudUrl, String lteCloudUrl, String lteStreamEndpoint) {
+        boolean lanOk = probeHttpHealth(lanCloudUrl, 1800);
+        boolean lteOk = probeHttpHealth(lteCloudUrl, 4000);
+        String lanHost = EndpointSettings.extractHost(lanCloudUrl);
+        boolean streamOk = probeTcpPort(lanHost, 36459, 1200);
+        if (!streamOk && lteStreamEndpoint != null && !lteStreamEndpoint.isEmpty()) {
+            String sHost = EndpointSettings.extractHost(lteStreamEndpoint);
+            int sPort = EndpointSettings.extractPort(lteStreamEndpoint, 36459);
+            streamOk = probeTcpPort(sHost, sPort, 2200);
+        }
+        return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, lteStreamEndpoint);
+    }
+
+    private static String readText(InputStream in) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String ln;
+            while ((ln = br.readLine()) != null) {
+                sb.append(ln);
+                if (sb.length() > 262144) break;
+            }
+        }
+        return sb.toString();
+    }
+
+    private static String bytesToHex(byte[] bytes) {
+        char[] hexChars = "0123456789abcdef".toCharArray();
+        char[] out = new char[bytes.length * 2];
+        for (int j = 0; j < bytes.length; j++) {
+            int v = bytes[j] & 0xFF;
+            out[j * 2] = hexChars[v >>> 4];
+            out[j * 2 + 1] = hexChars[v & 0x0F];
+        }
+        return new String(out);
+    }
+}

@@ -31,3 +31,4 @@ Thumbs.db
 .copilot/
 .codex/
 .agents/
+tools/dev-ops/packaging/android/build/

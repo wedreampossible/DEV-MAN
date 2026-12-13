@@ -168,18 +168,28 @@ public final class HardwareRegistry {
      * Automatically lights up DEV-NODE's 8 live radios and OpenWrt router telemetry!
      */
     public static void mergeRemoteBridge(Snapshot snap, String bridgeBaseUrl) {
+        mergeRemoteBridge(snap, bridgeBaseUrl, null);
+    }
+
+    public static void mergeRemoteBridge(Snapshot snap, String bridgeBaseUrl, String fallbackBaseUrl) {
         if (snap == null) return;
         List<String> candidates = new ArrayList<>();
-        if (bridgeBaseUrl != null && !bridgeBaseUrl.trim().isEmpty()) {
-            String clean = bridgeBaseUrl.trim();
-            while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-            if (!clean.isEmpty()) candidates.add(clean);
-        }
+        addCandidateUrl(candidates, bridgeBaseUrl);
+        addCandidateUrl(candidates, fallbackBaseUrl);
         if (!candidates.contains("http://127.0.0.1:18443")) {
             candidates.add("http://127.0.0.1:18443");
         }
         for (String base : candidates) {
             if (tryMergeBridgeUrl(snap, base)) return;
+        }
+    }
+
+    private static void addCandidateUrl(List<String> list, String raw) {
+        if (raw == null) return;
+        String clean = raw.trim();
+        while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
+        if (!clean.isEmpty() && !list.contains(clean)) {
+            list.add(clean);
         }
     }
 
@@ -248,14 +258,15 @@ public final class HardwareRegistry {
         }
     }
 
-    /** Probe Ollama :11434 (configured Tailscale/LAN URL first, then USB adb-reverse 127.0.0.1:11434). */
+    /** Probe Ollama :11434 (configured Tailscale/LAN URL first, fallback URL second, then USB adb-reverse 127.0.0.1:11434). */
     public static String probeOllamaModels(String ollamaBaseUrl) {
+        return probeOllamaModels(ollamaBaseUrl, null);
+    }
+
+    public static String probeOllamaModels(String ollamaBaseUrl, String fallbackBaseUrl) {
         List<String> candidates = new ArrayList<>();
-        if (ollamaBaseUrl != null && !ollamaBaseUrl.trim().isEmpty()) {
-            String clean = ollamaBaseUrl.trim();
-            while (clean.endsWith("/")) clean = clean.substring(0, clean.length() - 1);
-            if (!clean.isEmpty()) candidates.add(clean);
-        }
+        addCandidateUrl(candidates, ollamaBaseUrl);
+        addCandidateUrl(candidates, fallbackBaseUrl);
         if (!candidates.contains("http://127.0.0.1:11434")) {
             candidates.add("http://127.0.0.1:11434");
         }
