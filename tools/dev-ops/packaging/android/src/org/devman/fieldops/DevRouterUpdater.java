@@ -111,15 +111,33 @@ public final class DevRouterUpdater {
         public final String lanCloudUrl;
         public final String lteCloudUrl;
         public final String streamEndpoint;
+        public final String attachedHost;
+        public final String transportMode;
+        public final String hdmiMode;
+        public final int audioVolumePct;
+        public final boolean usbHidPresent;
 
         public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
                                String lanCloudUrl, String lteCloudUrl, String streamEndpoint) {
+            this(lanCloudOnline, lteCloudOnline, directStreamOnline, lanCloudUrl, lteCloudUrl, streamEndpoint,
+                    "DEV-NODE", "relay_ready", "1920x1080 @ 60.00 Hz (0,0)", 100, true);
+        }
+
+        public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
+                               String lanCloudUrl, String lteCloudUrl, String streamEndpoint,
+                               String attachedHost, String transportMode, String hdmiMode,
+                               int audioVolumePct, boolean usbHidPresent) {
             this.lanCloudOnline = lanCloudOnline;
             this.lteCloudOnline = lteCloudOnline;
             this.directStreamOnline = directStreamOnline;
             this.lanCloudUrl = lanCloudUrl;
             this.lteCloudUrl = lteCloudUrl;
             this.streamEndpoint = streamEndpoint;
+            this.attachedHost = attachedHost != null && !attachedHost.isEmpty() ? attachedHost : "DEV-NODE";
+            this.transportMode = transportMode != null ? transportMode : "relay_ready";
+            this.hdmiMode = hdmiMode != null && !hdmiMode.isEmpty() ? hdmiMode : "1920x1080 @ 60.00 Hz (0,0)";
+            this.audioVolumePct = audioVolumePct;
+            this.usbHidPresent = usbHidPresent;
         }
 
         public String recommendedServerUrl(boolean onWifiLan) {
@@ -128,6 +146,22 @@ public final class DevRouterUpdater {
             if (lanCloudOnline) return lanCloudUrl;
             return onWifiLan ? lanCloudUrl : lteCloudUrl;
         }
+    }
+
+    public static KvmReachability parseAurgaAnywhereJson(String json, String lanCloudUrl, String lteCloudUrl, boolean lanOk, boolean lteOk, boolean streamOk) {
+        if (json == null || json.isEmpty()) {
+            return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, "");
+        }
+        String host = extractJsonString(json, "attached_host");
+        String tmode = extractJsonString(json, "transport_mode");
+        String hmode = extractJsonString(json, "hdmi_mode");
+        int vol = (int) extractJsonLong(json, "audio_volume_pct", 100L);
+        boolean hid = !json.contains("\"usb_hid_present\": false") && !json.contains("\"usb_hid_present\":false");
+        String lanStream = extractJsonString(json, "lan_stream_endpoint");
+        String lteStream = extractJsonString(json, "lte_stream_endpoint");
+        String chosenStream = (lanStream != null && !lanStream.isEmpty()) ? lanStream : (lteStream != null ? lteStream : "");
+        return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, chosenStream,
+                host, tmode, hmode, vol, hid);
     }
 
     public static boolean isValidSha256Hex(String digest) {
@@ -465,27 +499,29 @@ public final class DevRouterUpdater {
     }
 
     public static boolean probeHttpHealth(String baseUrl, int timeoutMs) {
-        if (baseUrl == null || baseUrl.isEmpty()) return false;
-        HttpURLConnection conn = null;
-        try {
-            String u = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-            conn = (HttpURLConnection) new URL(u + "/api/health").openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(timeoutMs);
-            conn.setReadTimeout(timeoutMs);
-            int code = conn.getResponseCode();
-            if (code != 200) return false;
-            String body = readText(conn.getInputStream());
-            return body.contains("\"ok\":true") || body.contains("\"ok\": true");
-        } catch (Exception ignored) {
-            return false;
-        } finally {
-            if (conn != null) conn.disconnect();
+        if (baseUrl == null || baseUrl.isEmpty() || baseUrl.contains(".example.invalid")) return false;
+        String u = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        for (String path : new String[]{"/hello/devman", "/api/health", "/"}) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(u + path).openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(timeoutMs);
+                conn.setReadTimeout(timeoutMs);
+                int code = conn.getResponseCode();
+                if (code == 200) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
         }
+        return false;
     }
 
     public static boolean probeTcpPort(String host, int port, int timeoutMs) {
-        if (host == null || host.isEmpty() || port <= 0) return false;
+        if (host == null || host.isEmpty() || host.contains(".example.invalid") || port <= 0) return false;
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress(host, port), timeoutMs);
             return true;
@@ -495,16 +531,75 @@ public final class DevRouterUpdater {
     }
 
     public static KvmReachability probeAurgaKvm(String lanCloudUrl, String lteCloudUrl, String lteStreamEndpoint) {
-        boolean lanOk = probeHttpHealth(lanCloudUrl, 1800);
-        boolean lteOk = probeHttpHealth(lteCloudUrl, 4000);
-        String lanHost = EndpointSettings.extractHost(lanCloudUrl);
-        boolean streamOk = probeTcpPort(lanHost, 36459, 1200);
-        if (!streamOk && lteStreamEndpoint != null && !lteStreamEndpoint.isEmpty()) {
-            String sHost = EndpointSettings.extractHost(lteStreamEndpoint);
-            int sPort = EndpointSettings.extractPort(lteStreamEndpoint, 36459);
-            streamOk = probeTcpPort(sHost, sPort, 2200);
+        return probeAurgaAnywhere(lanCloudUrl, lteCloudUrl, "", lteStreamEndpoint, new ArrayList<String>());
+    }
+
+    public static KvmReachability probeAurgaAnywhere(String lanCloudUrl, String lteCloudUrl,
+                                                     String lanStreamEndpoint, String lteStreamEndpoint,
+                                                     List<String> hubBases) {
+        boolean lanOk = probeHttpHealth(lanCloudUrl, 1600);
+        boolean lteOk = probeHttpHealth(lteCloudUrl, 3500);
+        String statusBody = null;
+        if (hubBases != null) {
+            for (String base : hubBases) {
+                if (base == null || base.contains(".example.invalid")) continue;
+                HttpURLConnection conn = null;
+                try {
+                    boolean isLan = !base.startsWith("https://") && !base.contains("100.");
+                    conn = (HttpURLConnection) new URL(base + "/api/aurga/status.json").openConnection();
+                    conn.setRequestMethod("GET");
+                    conn.setConnectTimeout(isLan ? 1800 : 4000);
+                    conn.setReadTimeout(isLan ? 2500 : 5000);
+                    if (conn.getResponseCode() == 200) {
+                        statusBody = readText(conn.getInputStream());
+                        break;
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    if (conn != null) conn.disconnect();
+                }
+            }
         }
-        return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, lteStreamEndpoint);
+
+        String dynLanStream = statusBody != null ? extractJsonString(statusBody, "lan_stream_endpoint") : null;
+        String dynLteStream = statusBody != null ? extractJsonString(statusBody, "lte_stream_endpoint") : null;
+        String effLanStream = (dynLanStream != null && !dynLanStream.isEmpty()) ? dynLanStream : lanStreamEndpoint;
+        String effLteStream = (dynLteStream != null && !dynLteStream.isEmpty()) ? dynLteStream : lteStreamEndpoint;
+
+        boolean streamOk = false;
+        String activeStream = "";
+        if (effLanStream != null && !effLanStream.isEmpty()) {
+            String h = EndpointSettings.extractHost(effLanStream);
+            int p = EndpointSettings.extractPort(effLanStream, 36459);
+            if (probeTcpPort(h, p, 1200)) {
+                streamOk = true;
+                activeStream = effLanStream;
+            }
+        }
+        if (!streamOk) {
+            String lanHost = EndpointSettings.extractHost(lanCloudUrl);
+            if (probeTcpPort(lanHost, 36459, 1000)) {
+                streamOk = true;
+                activeStream = lanHost + ":36459";
+            }
+        }
+        if (!streamOk && effLteStream != null && !effLteStream.isEmpty()) {
+            String sHost = EndpointSettings.extractHost(effLteStream);
+            int sPort = EndpointSettings.extractPort(effLteStream, 36459);
+            if (probeTcpPort(sHost, sPort, 2200)) {
+                streamOk = true;
+                activeStream = effLteStream;
+            }
+        }
+        if (statusBody != null) {
+            KvmReachability parsed = parseAurgaAnywhereJson(statusBody, lanCloudUrl, lteCloudUrl, lanOk, lteOk, streamOk);
+            return new KvmReachability(
+                    parsed.lanCloudOnline, parsed.lteCloudOnline, parsed.directStreamOnline,
+                    lanCloudUrl, lteCloudUrl, !activeStream.isEmpty() ? activeStream : parsed.streamEndpoint,
+                    parsed.attachedHost, parsed.transportMode, parsed.hdmiMode, parsed.audioVolumePct, parsed.usbHidPresent
+            );
+        }
+        return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, activeStream);
     }
 
     private static String readText(InputStream in) throws IOException {

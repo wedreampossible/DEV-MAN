@@ -124,6 +124,26 @@ public final class DevRouterUpdaterTest {
             throw new AssertionError("On 5G/LTE cellular, expected LTE HTTPS Private Cloud URL");
         }
 
+        // Verify AURGA Anywhere Roaming JSON parser
+        String anywhereJson = "{\n"
+                + "  \"ok\": true,\n"
+                + "  \"attached_host\": \"DEV-NODE\",\n"
+                + "  \"transport_mode\": \"wlan0_direct_ap_bridge\",\n"
+                + "  \"hdmi_mode\": \"1920x1080 @ 60.00 Hz (0,0)\",\n"
+                + "  \"audio_volume_pct\": 100,\n"
+                + "  \"usb_hid_present\": true,\n"
+                + "  \"lan_stream_endpoint\": \"dev-node.lan:36459\",\n"
+                + "  \"lte_stream_endpoint\": \"100.64.0.10:36459\"\n"
+                + "}\n";
+        DevRouterUpdater.KvmReachability parsed = DevRouterUpdater.parseAurgaAnywhereJson(
+                anywhereJson, "http://dev-router.lan:18480", "https://dev-node.example.invalid:8448", true, true, true);
+        if (!"DEV-NODE".equals(parsed.attachedHost) || parsed.audioVolumePct != 100 || !parsed.usbHidPresent) {
+            throw new AssertionError("Unexpected AURGA Anywhere parsed status: " + parsed.attachedHost);
+        }
+        if (!"dev-node.lan:36459".equals(parsed.streamEndpoint)) {
+            throw new AssertionError("Expected lan_stream_endpoint, got: " + parsed.streamEndpoint);
+        }
+
         System.out.println("DevRouterUpdaterTest: PASS");
     }
 }

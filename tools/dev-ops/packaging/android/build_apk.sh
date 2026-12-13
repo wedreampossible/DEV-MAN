@@ -93,12 +93,13 @@ out = {
     "dev_nas_bridge_url": f"https://{nas_ts}:18445" if nas_ts else (f"http://{nas_ip}:18445" if nas_ip else ""),
     "aurga_cloud_lan_url": src.get("aurga_cloud_lan_url", ""),
     "aurga_cloud_lte_url": src.get("aurga_cloud_lte_url", ""),
+    "aurga_stream_lan_endpoint": src.get("aurga_stream_lan_endpoint", ""),
     "aurga_stream_lte_endpoint": src.get("aurga_stream_lte_endpoint", ""),
     "update_hub_lan_url": src.get("update_hub_lan_url", ""),
     "update_hub_lte_url": src.get("update_hub_lte_url", ""),
     "update_hub_ts_http_url": src.get("update_hub_ts_http_url", ""),
-    "browser_kvm_lan_url": src.get("browser_kvm_lan_url", ""),
-    "browser_kvm_lte_url": src.get("browser_kvm_lte_url", ""),
+    "browser_kvm_lan_url": (src.get("browser_kvm_lan_url", "") + ("?touch=1" if src.get("browser_kvm_lan_url", "") and "?" not in src.get("browser_kvm_lan_url", "") else "")),
+    "browser_kvm_lte_url": (src.get("browser_kvm_lte_url", "") + ("?touch=1" if src.get("browser_kvm_lte_url", "") and "?" not in src.get("browser_kvm_lte_url", "") else "")),
 }
 Path(sys.argv[2]).write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
 print("Injected untracked build-time fleet-defaults.json from local 0600 overrides.")

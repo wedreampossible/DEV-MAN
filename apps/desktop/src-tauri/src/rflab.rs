@@ -1837,6 +1837,7 @@ fn collect_fleet_registry_local() -> Value {
         "aurga_viewer": has_home_exec(".local/bin/launch-aurga-viewer")
             || is_executable_file(Path::new("/usr/bin/aurgav"))
             || is_executable_file(Path::new("/usr/share/aurgav/aurgav")),
+        "aurga_lab": has_home_exec(".local/bin/devman-aurga-lab"),
     });
 
     let aurga_hub = probe_aurga_and_update_hub(&overrides);
@@ -2035,11 +2036,19 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-ROUTER Update Hub")?;
             open_url_with_gio(&url, "DEV-ROUTER Self-Update & Release Hub")
         }
+        "aurga_hardware_lab" => {
+            let lab_bin = home.join(".local/bin/devman-aurga-lab");
+            if !is_executable_file(&lab_bin) {
+                return Err("AURGA Hardware Lab (~/.local/bin/devman-aurga-lab) is not installed on this computer.".into());
+            }
+            spawn_detached(&lab_bin, &[], &[])?;
+            Ok("Launched DEV-MAN AURGA Hardware Lab.".into())
+        }
         "browser_remote_kvm" => {
             let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
             let raw = ov.get("update_hub_lan_url").and_then(Value::as_str);
             let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-NODE Browser Remote KVM")?;
-            open_url_with_gio(&format!("{url}/kvm"), "DEV-NODE Browser Remote KVM")
+            open_url_with_gio(&format!("{url}/kvm?touch=1"), "DEV-NODE Live Touch Browser Remote KVM")
         }
         _ => Err("Unknown or disallowed application launcher key.".into()),
     }
@@ -2199,7 +2208,9 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
         parse_private_fleet_http_endpoint(raw_cloud, DEFAULT_AURGA_CLOUD_PORT, "AURGA Private Cloud")
     {
         cloud_endpoint = clean;
-        if let Ok(health) = fleet_http_json(ip, &host, port, "GET", "/api/health", None, 2) {
+        if let Ok(hello) = fleet_http_json(ip, &host, port, "GET", "/hello/devman", None, 2) {
+            cloud_online = hello.get("message").and_then(Value::as_str).is_some();
+        } else if let Ok(health) = fleet_http_json(ip, &host, port, "GET", "/api/health", None, 2) {
             cloud_online = health.get("ok").and_then(Value::as_bool).unwrap_or(false);
             cloud_users = health.get("users").and_then(Value::as_u64).unwrap_or(0);
             cloud_devices = health.get("devices").and_then(Value::as_u64).unwrap_or(0);
@@ -2209,12 +2220,58 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
     let mut hub_online = false;
     let mut hub_endpoint = format!("http://127.0.0.1:{DEFAULT_UPDATE_HUB_PORT}");
     let mut published_releases = Vec::new();
+    let mut attached_host = String::from("DEV-NODE");
+    let mut hdmi_mode = String::from("1920x1080 @ 60.00 Hz (0,0)");
+    let mut audio_volume_pct: u64 = 100;
+    let mut transport_mode = String::from("relay_ready");
+    let mut stream_endpoint = overrides
+        .get("aurga_stream_lan_endpoint")
+        .and_then(Value::as_str)
+        .unwrap_or("127.0.0.1:36459")
+        .to_string();
+    let mut stream_online = false;
+
     if let Ok((ip, host, port, clean)) =
         parse_private_fleet_http_endpoint(raw_hub, DEFAULT_UPDATE_HUB_PORT, "DEV-ROUTER Update Hub")
     {
         hub_endpoint = clean;
+        if let Ok(anyw) = fleet_http_json(ip, &host, port, "GET", "/api/aurga/status.json", None, 2) {
+            if let Some(ah) = anyw.get("attached_host").and_then(Value::as_str) {
+                attached_host = ah.to_string();
+            }
+            if let Some(hm) = anyw.get("hdmi_mode").and_then(Value::as_str) {
+                hdmi_mode = hm.to_string();
+            }
+            if let Some(vol) = anyw.get("audio_volume_pct").and_then(Value::as_u64) {
+                audio_volume_pct = vol;
+            }
+            if let Some(tm) = anyw.get("transport_mode").and_then(Value::as_str) {
+                transport_mode = tm.to_string();
+            }
+            if let Some(se) = anyw.get("lan_stream_endpoint").and_then(Value::as_str) {
+                stream_endpoint = se.to_string();
+            }
+            if let Some(pc) = anyw.get("private_cloud") {
+                if pc.get("online").and_then(Value::as_bool) == Some(true) {
+                    cloud_online = true;
+                }
+                cloud_users = pc.get("users").and_then(Value::as_u64).unwrap_or(cloud_users);
+                cloud_devices = pc.get("devices").and_then(Value::as_u64).unwrap_or(cloud_devices);
+            }
+        }
         if let Ok(manifest) = fleet_http_json(ip, &host, port, "GET", "/api/manifest.json", None, 2) {
             hub_online = manifest.get("ok").and_then(Value::as_bool).unwrap_or(false);
+            if let Some(pc) = manifest.get("aurga_private_cloud") {
+                if pc.get("online").and_then(Value::as_bool) == Some(true) {
+                    cloud_online = true;
+                }
+                if cloud_users == 0 {
+                    cloud_users = pc.get("users").and_then(Value::as_u64).unwrap_or(0);
+                }
+                if cloud_devices == 0 {
+                    cloud_devices = pc.get("devices").and_then(Value::as_u64).unwrap_or(0);
+                }
+            }
             if let Some(items) = manifest.get("artifacts").and_then(Value::as_array) {
                 for item in items {
                     let filename = item.get("filename").and_then(Value::as_str).unwrap_or("");
@@ -2232,6 +2289,18 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
         }
     }
 
+    if let Some((shost, sport_str)) = stream_endpoint.rsplit_once(':') {
+        if let (Ok(sip), Ok(sport)) = (shost.trim().parse::<Ipv4Addr>(), sport_str.trim().parse::<u16>()) {
+            if is_allowed_fleet_ipv4(sip) {
+                stream_online = TcpStream::connect_timeout(
+                    &SocketAddr::V4(SocketAddrV4::new(sip, sport)),
+                    Duration::from_millis(650),
+                )
+                .is_ok();
+            }
+        }
+    }
+
     json!({
         "cloud_online": cloud_online,
         "cloud_endpoint": cloud_endpoint,
@@ -2241,6 +2310,12 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
         "update_hub_online": hub_online,
         "update_hub_endpoint": hub_endpoint,
         "lte_hub_configured": lte_hub_configured,
+        "attached_host": attached_host,
+        "hdmi_mode": hdmi_mode,
+        "audio_volume_pct": audio_volume_pct,
+        "transport_mode": transport_mode,
+        "stream_endpoint": stream_endpoint,
+        "stream_online": stream_online,
         "release_count": published_releases.len(),
         "releases": published_releases,
     })
@@ -2269,6 +2344,17 @@ fn configured_dev_nas_url_string() -> String {
             .filter(|s| !s.is_empty())
         {
             if let Ok((_, _, _, clean)) = parse_dev_nas_endpoint(Some(u)) {
+                return clean;
+            }
+        }
+        if let Some(ip_str) = ov
+            .get("dev_nas_lan_ip")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let candidate = format!("http://{ip_str}:{DEFAULT_NAS_PORT}");
+            if let Ok((_, _, _, clean)) = parse_dev_nas_endpoint(Some(&candidate)) {
                 return clean;
             }
         }

@@ -42,6 +42,12 @@
     update_hub_online?: boolean;
     update_hub_endpoint?: string;
     lte_hub_configured?: boolean;
+    attached_host?: string;
+    hdmi_mode?: string;
+    audio_volume_pct?: number;
+    transport_mode?: string;
+    stream_endpoint?: string;
+    stream_online?: boolean;
     release_count?: number;
     releases?: AurgaHubRelease[];
   }
@@ -263,31 +269,32 @@
     <article class="fleet-card aurga-featured-card">
       <div class="card-top">
         <div>
-          <span class="cat-tag">Self-Hosted KVM &amp; Zero-Drive OTA Engine</span>
-          <h2>AURGA Private KVM &amp; DEV-ROUTER Self-Update Hub</h2>
+          <span class="cat-tag">Universal Plug-Anywhere KVM &amp; Zero-Drive OTA Engine</span>
+          <h2>AURGA Anywhere KVM &amp; DEV-ROUTER Self-Update Hub</h2>
         </div>
         <span class={`status-badge ${aurgaHub.cloud_online && aurgaHub.update_hub_online ? 'badge-done' : 'badge-progress'}`}>
-          {aurgaHub.cloud_online && aurgaHub.update_hub_online ? 'LIVE ON LAN & 5G/LTE' : 'CONFIGURED'}
+          {aurgaHub.cloud_online && aurgaHub.update_hub_online ? `LIVE · PLUGGED INTO ${aurgaHub.attached_host || 'DEV-NODE'}` : 'CONFIGURED'}
         </span>
       </div>
       <p class="desc">
-        Self-hosted <code>aurgatech/webserver</code> Private Cloud (<code>:18480</code> LAN / <code>:8448</code> 5G-LTE Tailscale
-        HTTPS) + cryptographic SHA-256 <code>DEV-ROUTER</code> Update &amp; Release Hub (<code>:18488</code> LAN /
-        <code>:8488</code> 5G-LTE) serving <strong>DEV-APP v2.5.0</strong>, <strong>DEV-NET Mobile v0.3.1</strong>,
-        <strong>AURGA Viewer</strong>, and full Git bundles with zero Google Drive or public cloud dependency.
+        Universal roaming <strong>AURGA Anywhere KVM</strong> locator + self-hosted <code>aurgatech/webserver</code> Private Cloud
+        (<code>:18480</code> LAN / <code>:8448</code> 5G-LTE Tailscale HTTPS), multi-port live stream relay (<code>:36459</code>),
+        48 kHz HDMI LPCM stereo + 4-channel USB HID/Multi-Touch/Stylus workbench, and cryptographic SHA-256
+        <code>DEV-ROUTER</code> Update Hub (<code>:18488</code> LAN / <code>:8488</code> 5G-LTE) serving <strong>DEV-APP v2.5.1</strong>,
+        <strong>DEV-NET Mobile v0.3.2</strong>, <strong>AURGA Viewer</strong>, and Git bundles.
       </p>
       <div class="kvm-pill-row">
+        <span class="status-badge badge-done">
+          Plugged-Into Host: {aurgaHub.attached_host || 'DEV-NODE'} ({aurgaHub.hdmi_mode || '1920x1080 @ 60Hz'} · 48kHz Audio {aurgaHub.audio_volume_pct ?? 100}%)
+        </span>
         <span class={`status-badge ${aurgaHub.cloud_online ? 'badge-done' : 'badge-pending'}`}>
-          AURGA Private Cloud: {aurgaHub.cloud_online ? `ONLINE (${aurgaHub.cloud_users ?? 0} verified accounts)` : 'STANDBY'}
+          Private Cloud (:18480/:8448): {aurgaHub.cloud_online ? `ONLINE (${aurgaHub.cloud_users ?? 0} users · ${aurgaHub.cloud_devices ?? 0} bound)` : 'STANDBY'}
+        </span>
+        <span class={`status-badge ${aurgaHub.stream_online ? 'badge-done' : 'badge-progress'}`}>
+          Live Stream (:36459): {aurgaHub.stream_online ? 'LIVE RELAY READY' : 'ARMED'}
         </span>
         <span class={`status-badge ${aurgaHub.update_hub_online ? 'badge-done' : 'badge-pending'}`}>
-          DEV-ROUTER Update Hub: {aurgaHub.update_hub_online ? `ONLINE (${aurgaHub.release_count ?? 0} SHA-256 artifacts)` : 'STANDBY'}
-        </span>
-        <span class={`status-badge ${detected.aurga_viewer === true ? 'badge-done' : 'badge-pending'}`}>
-          Desktop AURGA Viewer: {detected.aurga_viewer === true ? 'INSTALLED & SIGNED IN' : 'NOT DETECTED'}
-        </span>
-        <span class={`status-badge ${aurgaHub.lte_cloud_configured && aurgaHub.lte_hub_configured ? 'badge-done' : 'badge-pending'}`}>
-          5G/LTE Tailscale HTTPS: {aurgaHub.lte_cloud_configured && aurgaHub.lte_hub_configured ? 'ARMED (:8448 & :8488)' : 'LOCAL'}
+          DEV-ROUTER Update Hub (:18488/:8488): {aurgaHub.update_hub_online ? `ONLINE (${aurgaHub.release_count ?? 0} SHA-256 artifacts)` : 'STANDBY'}
         </span>
       </div>
       {#if aurgaHub.releases?.length}
@@ -305,16 +312,24 @@
           disabled={detected.aurga_viewer !== true}
           onclick={() => launchApp('aurga_viewer')}
         >
-          Launch AURGA Viewer
+          Control via AURGA Viewer
+        </button>
+        <button
+          type="button"
+          class="secondary-btn"
+          disabled={detected.aurga_lab !== true}
+          onclick={() => launchApp('aurga_hardware_lab')}
+        >
+          Open AURGA Hardware Lab
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('browser_remote_kvm')}>
+          Open Live Browser KVM
+        </button>
+        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_router_update_hub')}>
+          Open DEV-ROUTER Update Hub
         </button>
         <button type="button" class="secondary-btn" onclick={() => launchApp('aurga_private_cloud')}>
           Open Private Cloud (:18480)
-        </button>
-        <button type="button" class="secondary-btn" onclick={() => launchApp('dev_router_update_hub')}>
-          Open Update Hub (:18488)
-        </button>
-        <button type="button" class="secondary-btn" onclick={() => launchApp('browser_remote_kvm')}>
-          Open Browser Remote KVM
         </button>
         <button type="button" class="secondary-btn" onclick={probeAurgaHub} disabled={loading}>
           {loading ? 'Probing…' : 'Probe Live Hub Status'}

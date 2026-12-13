@@ -451,7 +451,7 @@ public class MainActivity extends Activity {
         if (manual || snap.remoteBridgeActive || (activeOllamaInfo != null && !activeOllamaInfo.isEmpty())
                 || (activeNasSummary != null && activeNasSummary.startsWith("ONLINE"))) {
             StringBuilder summary = new StringBuilder();
-            summary.append("DEV-APP v2.5.0 Live Link Status\n");
+            summary.append("DEV-APP v2.5.1 Live Link Status\n");
             if (snap.remoteBridgeActive) {
                 summary.append("• DEV-NODE Bridge: ONLINE (" + snap.remoteBridgeUrl + ") — " + snap.remoteOnlineCount + "/8 radios live\n");
                 if (snap.remoteRouterSummary != null && !snap.remoteRouterSummary.isEmpty()) {
@@ -558,9 +558,9 @@ public class MainActivity extends Activity {
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setPadding(0, 0, dp(6), 0);
-        TextView title = makeText("DEV-APP v2.5.0", 15.5f, Color.rgb(82, 229, 199), true);
+        TextView title = makeText("DEV-APP v2.5.1", 15.5f, Color.rgb(82, 229, 199), true);
         title.setSingleLine(true);
-        lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA KVM · Dual-GPU AI", 10.0f, Color.rgb(155, 176, 202), false);
+        lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA Anywhere KVM · Dual-GPU AI", 10.0f, Color.rgb(155, 176, 202), false);
         titleCol.addView(title);
         titleCol.addView(lblTopBadges);
         hdr.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1118,10 +1118,10 @@ public class MainActivity extends Activity {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
 
-        // Card 1: AURGA Private KVM (Ethernet / Wi-Fi / 5G-LTE)
+        // Card 1: AURGA Anywhere KVM (Plug-Anywhere Roaming · Ethernet / Wi-Fi / 5G-LTE)
         LinearLayout kvmCard = makePanel();
-        kvmCard.addView(makeText("AURGA Private KVM (Ethernet / Wi-Fi / 5G-LTE)", 13f, Color.rgb(125, 243, 218), true));
-        lblAurgaTransport = makeText("Detecting active Wi-Fi LAN vs 5G/LTE Tailscale path...", 10.5f, Color.rgb(175, 198, 224), true);
+        kvmCard.addView(makeText("AURGA Anywhere KVM (Plug-Anywhere · Wi-Fi & 5G/LTE)", 13f, Color.rgb(125, 243, 218), true));
+        lblAurgaTransport = makeText("Locating physical AURGA unit & probing LAN / 5G-LTE Tailscale paths...", 10.5f, Color.rgb(175, 198, 224), true);
         kvmCard.addView(lblAurgaTransport);
 
         LinearLayout badgeRow = new LinearLayout(this);
@@ -1160,18 +1160,18 @@ public class MainActivity extends Activity {
         aurgaLteRow.addView(entryAurgaLteUrl, weight1());
         kvmCard.addView(aurgaLteRow);
 
-        Button btnOpenAurga = makeButton("🚀 Open AURGA Viewer (Copy Active LAN/LTE Server URL)", true);
+        Button btnOpenAurga = makeButton("🚀 Launch AURGA Viewer (Auto-Copy LAN/LTE Stream & Cloud URL)", true);
         btnOpenAurga.setOnClickListener(v -> openAurgaViewerWithActiveServerUrl());
         LinearLayout.LayoutParams fullBtnLp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp1.setMargins(dp(3), dp(4), dp(3), dp(2));
         kvmCard.addView(btnOpenAurga, fullBtnLp1);
 
         LinearLayout kvmActRow = new LinearLayout(this);
-        Button btnBrowserKvm = makeButton("🌐 Open Browser Remote KVM", false);
+        Button btnBrowserKvm = makeButton("🖐 Open Live Touch Browser KVM", false);
         btnBrowserKvm.setOnClickListener(v -> openBrowserRemoteKvm());
         kvmActRow.addView(btnBrowserKvm, weight1());
 
-        Button btnProbeKvm = makeButton("🔄 Probe KVM & Hub", false);
+        Button btnProbeKvm = makeButton("🔄 Probe AURGA Anywhere", false);
         btnProbeKvm.setOnClickListener(v -> refreshAurgaAndUpdaterStatus(true));
         kvmActRow.addView(btnProbeKvm, weight1());
         kvmCard.addView(kvmActRow);
@@ -1214,7 +1214,7 @@ public class MainActivity extends Activity {
         ulp.setMargins(0, dp(4), 0, dp(5));
         updCard.addView(lblDevRouterUpdateStatus, ulp);
 
-        Button btnPullUpdate = makeButton("⬇️ Check & Pull Update from DEV-ROUTER", true);
+        Button btnPullUpdate = makeButton("⬇️ Update from DEV-ROUTER (SHA-256 Verified)", true);
         btnPullUpdate.setOnClickListener(v -> checkAndPullDevRouterUpdate(true));
         LinearLayout.LayoutParams fullBtnLp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp2.setMargins(dp(3), dp(2), dp(3), dp(2));
@@ -1222,7 +1222,7 @@ public class MainActivity extends Activity {
 
         LinearLayout bridgeAppsRow = new LinearLayout(this);
         Button btnOpenDevNet = makeButton("📲 Open DEV-NET Mobile", false);
-        btnOpenDevNet.setOnClickListener(v -> openCompanionPackage("com.wilko.devnet.mobile", "DEV-NET Mobile"));
+        btnOpenDevNet.setOnClickListener(v -> openDevNetMobileCompanion());
         bridgeAppsRow.addView(btnOpenDevNet, weight1());
 
         Button btnOpenHubPortal = makeButton("🗂 Open Release Portal", false);
@@ -1317,16 +1317,16 @@ public class MainActivity extends Activity {
             }
             return pi.versionCode;
         } catch (Exception e) {
-            return 250;
+            return 251;
         }
     }
 
     private String installedVersionName() {
         try {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pi.versionName != null ? pi.versionName : "2.5.0";
+            return pi.versionName != null ? pi.versionName : "2.5.1";
         } catch (Exception e) {
-            return "2.5.0";
+            return "2.5.1";
         }
     }
 
@@ -1348,12 +1348,20 @@ public class MainActivity extends Activity {
         }
 
         bg.execute(() -> {
-            final DevRouterUpdater.KvmReachability kvm = DevRouterUpdater.probeAurgaKvm(aurgaLan, aurgaLte, streamLte);
+            final String streamLan = bundledDefault("aurga_stream_lan_endpoint", "");
             final List<String> hubOrder = DevRouterUpdater.orderedHubBases(hubLan, hubLte, hubTsHttp, !onWifi);
+            final DevRouterUpdater.KvmReachability kvm = DevRouterUpdater.probeAurgaAnywhere(
+                    aurgaLan, aurgaLte, streamLan, streamLte, hubOrder);
             final DevRouterUpdater.ManifestProbeResult probe = DevRouterUpdater.probeManifestMultiPath(hubOrder, getPackageName());
 
             ui.post(() -> {
                 lastKvmReachability = kvm;
+                if (lblAurgaTransport != null) {
+                    String pathTxt = onWifi ? "WI-FI / LAN" : "5G / LTE TAILSCALE";
+                    String hidTxt = kvm.usbHidPresent ? "4-Ch USB HID OK" : "HDMI Only";
+                    lblAurgaTransport.setText("PLUGGED INTO: " + kvm.attachedHost + " · " + kvm.hdmiMode
+                            + " · 48kHz Audio " + kvm.audioVolumePct + "% · " + hidTxt + " (" + pathTxt + ")");
+                }
                 styleBadgePill(badgeAurgaLanBox, lblAurgaLanState, kvm.lanCloudOnline, kvm.lanCloudOnline ? "ONLINE (:18480)" : "OFFLINE");
                 styleBadgePill(badgeAurgaLteBox, lblAurgaLteState, kvm.lteCloudOnline, kvm.lteCloudOnline ? "ONLINE (:8448)" : "STANDBY");
                 styleBadgePill(badgeAurgaStreamBox, lblAurgaStreamState, kvm.directStreamOnline, kvm.directStreamOnline ? "READY (:36459)" : "RELAY ARMED");
@@ -1393,27 +1401,30 @@ public class MainActivity extends Activity {
     private void openAurgaViewerWithActiveServerUrl() {
         boolean onWifi = isOnWifiLanTransport();
         String chosenUrl;
+        String streamEp = "";
         if (lastKvmReachability != null) {
             chosenUrl = lastKvmReachability.recommendedServerUrl(onWifi);
+            streamEp = lastKvmReachability.streamEndpoint != null ? lastKvmReachability.streamEndpoint : "";
         } else {
             chosenUrl = onWifi ? getAurgaLanUrl() : getAurgaLteUrl();
         }
+        String clipPayload = !streamEp.isEmpty() ? EndpointSettings.extractHost(streamEp) : chosenUrl;
         try {
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cb != null) {
-                cb.setPrimaryClip(ClipData.newPlainText("AURGA Private Cloud URL", chosenUrl));
+                cb.setPrimaryClip(ClipData.newPlainText("AURGA Stream / Cloud", clipPayload));
             }
         } catch (Exception ignored) {
         }
         String modeLabel = onWifi ? "LAN/Wi-Fi" : "5G/LTE";
-        Toast.makeText(this, "Copied " + modeLabel + " Private Cloud URL: " + chosenUrl, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Copied " + modeLabel + " AURGA Endpoint (" + clipPayload + ") · Cloud: " + chosenUrl, Toast.LENGTH_LONG).show();
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.qstec.aurgaviewer");
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(launch);
-            setActivity("Copied " + modeLabel + " URL (" + chosenUrl + ") & opened AURGA Viewer.");
+            setActivity("Copied " + modeLabel + " AURGA endpoint (" + clipPayload + ") & opened AURGA Viewer.");
         } else {
-            setActivity("Copied " + chosenUrl + " — install AURGA Viewer from DEV-ROUTER Release Hub.");
+            setActivity("Copied " + clipPayload + " — install AURGA Viewer from DEV-ROUTER Release Hub.");
             openExternalNasUrl((onWifi ? getUpdateLanUrl() : getUpdateLteUrl()) + "/files/AURGA-Viewer-Android.apk", "AURGA Viewer APK");
         }
     }
@@ -1422,9 +1433,25 @@ public class MainActivity extends Activity {
         boolean onWifi = isOnWifiLanTransport();
         boolean useLan = onWifi && (lastKvmReachability == null || lastKvmReachability.lanCloudOnline);
         String url = useLan
-                ? bundledDefault("browser_kvm_lan_url", getUpdateLanUrl() + "/kvm")
-                : bundledDefault("browser_kvm_lte_url", getUpdateLteUrl() + "/kvm");
-        openExternalNasUrl(url, "DEV-NODE Browser Remote KVM");
+                ? bundledDefault("browser_kvm_lan_url", getUpdateLanUrl() + "/kvm?touch=1")
+                : bundledDefault("browser_kvm_lte_url", getUpdateLteUrl() + "/kvm?touch=1");
+        if (!url.contains("?")) {
+            url = url + "?touch=1";
+        }
+        openExternalNasUrl(url, "DEV-NODE Live Touch Browser KVM");
+    }
+
+    private void openDevNetMobileCompanion() {
+        for (String pkg : new String[]{"org.devnet.mobile", "com.wilko.devnet.mobile"}) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(launch);
+                setActivity("Opened DEV-NET Mobile (" + pkg + ").");
+                return;
+            }
+        }
+        openCompanionPackage("org.devnet.mobile", "DEV-NET Mobile");
     }
 
     private void openCompanionPackage(String pkgName, String title) {
