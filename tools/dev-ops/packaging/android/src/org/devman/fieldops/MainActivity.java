@@ -558,7 +558,7 @@ public class MainActivity extends Activity {
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
         titleCol.setPadding(0, 0, dp(6), 0);
-        TextView title = makeText("DEV-APP v2.5.1", 15.5f, Color.rgb(82, 229, 199), true);
+        TextView title = makeText("DEV-APP v" + installedVersionName(), 15.0f, Color.rgb(82, 229, 199), true);
         title.setSingleLine(true);
         lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA Anywhere KVM · Dual-GPU AI", 10.0f, Color.rgb(155, 176, 202), false);
         titleCol.addView(title);
@@ -569,6 +569,9 @@ public class MainActivity extends Activity {
         hdrBtnLp.setMargins(dp(2), 0, dp(2), 0);
 
         Button btnKvmJump = makeButton("🖥 KVM", true);
+        btnKvmJump.setMinimumWidth(0);
+        btnKvmJump.setMinWidth(0);
+        btnKvmJump.setPadding(dp(8), dp(6), dp(8), dp(6));
         btnKvmJump.setOnClickListener(v -> {
             selectTab(7);
             refreshAurgaAndUpdaterStatus(true);
@@ -576,10 +579,16 @@ public class MainActivity extends Activity {
         hdr.addView(btnKvmJump, hdrBtnLp);
 
         Button btnWebUi = makeButton("🌐 UI", false);
+        btnWebUi.setMinimumWidth(0);
+        btnWebUi.setMinWidth(0);
+        btnWebUi.setPadding(dp(8), dp(6), dp(8), dp(6));
         btnWebUi.setOnClickListener(v -> openLiveWebCommandUi());
         hdr.addView(btnWebUi, hdrBtnLp);
 
         Button btnRefresh = makeButton("⟳", true);
+        btnRefresh.setMinimumWidth(0);
+        btnRefresh.setMinWidth(0);
+        btnRefresh.setPadding(dp(9), dp(6), dp(9), dp(6));
         btnRefresh.setOnClickListener(v -> {
             refreshHardwarePresence(true);
             refreshAurgaAndUpdaterStatus(false);
