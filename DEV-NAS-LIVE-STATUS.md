@@ -10,7 +10,7 @@
 
 Services 12/12
 Vault free 826.131 GiB
-NVMe buffer free 178.500 GiB
+NVMe buffer free 178.530 GiB
 Active downloads 0 at 0.00 MB/s
 Reboot needed No
 
