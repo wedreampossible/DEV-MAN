@@ -83,6 +83,7 @@ import json, sys
 from pathlib import Path
 src = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 nas_ts = src.get("dev_nas_ts_fqdn", "")
+nas_ts_ip = src.get("dev_nas_ts_ip", "") or (src.get("dev_nas", {}) or {}).get("tailscale_ip", "")
 nas_ip = src.get("dev_nas_lan_ip", "")
 out = {
     "rf_lab_lan_url": src.get("rf_lab_lan_url", ""),
@@ -90,7 +91,10 @@ out = {
     "dad_ollama_lan_url": src.get("dad_ollama_lan_url", ""),
     "dad_ollama_lte_url": src.get("dad_ollama_lte_url", ""),
     "son_ollama_lan_url": src.get("son_ollama_lan_url", ""),
-    "dev_nas_bridge_url": f"https://{nas_ts}:18445" if nas_ts else (f"http://{nas_ip}:18445" if nas_ip else ""),
+    "dev_nas_bridge_url": f"http://{nas_ip}:18445" if nas_ip else (f"https://{nas_ts}:18445" if nas_ts else ""),
+    "dev_nas_lan_url": f"http://{nas_ip}:18445" if nas_ip else "",
+    "dev_nas_lte_url": f"https://{nas_ts}:18445" if nas_ts else "",
+    "dev_nas_ts_http_url": f"http://{nas_ts_ip}:18445" if nas_ts_ip else "",
     "aurga_cloud_lan_url": src.get("aurga_cloud_lan_url", ""),
     "aurga_cloud_lte_url": src.get("aurga_cloud_lte_url", ""),
     "aurga_stream_lan_endpoint": src.get("aurga_stream_lan_endpoint", ""),

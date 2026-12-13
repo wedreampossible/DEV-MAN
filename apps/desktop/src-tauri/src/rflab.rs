@@ -82,6 +82,7 @@ pub struct RfLabRequest {
     context: Option<String>,
     nas_url: Option<String>,
     download_url: Option<String>,
+    download_category: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -1754,11 +1755,12 @@ pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSna
         }
         Action::DevNasQueueDownload => {
             let dl = request.download_url.as_deref().unwrap_or("").trim();
-            let res = queue_dev_nas_download(dl)?;
+            let cat = request.download_category.as_deref();
+            let res = queue_dev_nas_download(dl, cat)?;
             let msg = res
                 .get("message")
                 .and_then(Value::as_str)
-                .unwrap_or("Queued download on DEV-NAS Aria2.")
+                .unwrap_or("Queued download into DEV-NAS NVMe Turbo Buffer.")
                 .to_string();
             Ok(collect_snapshot(msg, Some(res)))
         }
@@ -1841,13 +1843,93 @@ fn collect_fleet_registry_local() -> Value {
     });
 
     let aurga_hub = probe_aurga_and_update_hub(&overrides);
+    let local_system_update = read_local_system_update_status(
+        Path::new("/var/lib/devman-update/status.json"),
+        Path::new("/var/run/reboot-required"),
+        Path::new("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor"),
+    );
 
     json!({
         "ok": true,
         "detected": detected,
         "overrides": overrides,
         "aurga_hub": aurga_hub,
+        "local_system_update": local_system_update,
     })
+}
+
+fn read_local_system_update_status(
+    status_path: &Path,
+    reboot_flag_path: &Path,
+    governor_path: &Path,
+) -> Value {
+    let parsed = fs::symlink_metadata(status_path)
+        .ok()
+        .filter(|m| m.file_type().is_file() && m.len() <= 32 * 1024)
+        .and_then(|_| fs::read_to_string(status_path).ok())
+        .and_then(|txt| serde_json::from_str::<Value>(&txt).ok())
+        .filter(Value::is_object);
+
+    let live_gov = fs::read_to_string(governor_path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
+    let live_reboot_flag = reboot_flag_path.is_file();
+
+    if let Some(obj) = parsed {
+        let gov = live_gov
+            .or_else(|| {
+                obj.get("performance_governor")
+                    .and_then(Value::as_str)
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+            })
+            .unwrap_or_else(|| "unknown".into());
+        let reboot_req = obj
+            .get("reboot_required")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+            || live_reboot_flag;
+        let pkgs: Vec<String> = obj
+            .get("reboot_reason_packages")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .take(12)
+                    .collect()
+            })
+            .unwrap_or_default();
+        json!({
+            "present": true,
+            "host": obj.get("host").and_then(Value::as_str).unwrap_or(""),
+            "mode": obj.get("mode").and_then(Value::as_str).unwrap_or("daily"),
+            "last_checked_utc": obj.get("last_checked_utc").and_then(Value::as_str).unwrap_or(""),
+            "reboot_required": reboot_req,
+            "reboot_reason_packages": pkgs,
+            "running_kernel": obj.get("running_kernel").and_then(Value::as_str).unwrap_or(""),
+            "installed_kernel": obj.get("installed_kernel").and_then(Value::as_str).unwrap_or(""),
+            "performance_governor": gov,
+            "performance_mode": gov == "performance",
+        })
+    } else {
+        let gov = live_gov.unwrap_or_else(|| "unknown".into());
+        json!({
+            "present": false,
+            "host": "",
+            "mode": "unconfigured",
+            "last_checked_utc": "",
+            "reboot_required": live_reboot_flag,
+            "reboot_reason_packages": Vec::<String>::new(),
+            "running_kernel": "",
+            "installed_kernel": "",
+            "performance_governor": gov,
+            "performance_mode": gov == "performance",
+        })
+    }
 }
 
 fn open_folder_with_gio(dir: &Path, label: &str) -> Result<String, String> {
@@ -1973,8 +2055,14 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             open_url_with_gio(&format!("http://{host}:8096"), "Jellyfin Media Server")
         }
         "dev_nas_ariang" => {
-            let (_, host, _) = resolved_dev_nas_target();
-            open_url_with_gio(&format!("http://{host}:6880"), "AriaNg Download Manager")
+            let (ip, host, _) = resolved_dev_nas_target();
+            let local_launcher = home.join(".local/bin/launch-ariang");
+            if ip.is_loopback() && is_executable_file(&local_launcher) {
+                spawn_detached(&local_launcher, &[], &[])?;
+                Ok("Launched pre-authenticated AriaNg Download Manager.".into())
+            } else {
+                open_url_with_gio(&format!("http://{host}:6880"), "AriaNg Download Manager")
+            }
         }
         "dev_nas_qbittorrent" => {
             let (_, host, _) = resolved_dev_nas_target();
@@ -2005,6 +2093,15 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
                 open_folder_with_gio(local_shares, "DEV-NAS Shares (/srv/dev-nas/Shares)")
             } else {
                 open_url_with_gio(&format!("smb://{host}/"), "DEV-NAS SMB Share")
+            }
+        }
+        "dev_nas_shared_folders" => {
+            let local_vault = Path::new("/srv/dev-nas");
+            let (ip, host, _) = resolved_dev_nas_target();
+            if ip.is_loopback() && local_vault.is_dir() {
+                open_folder_with_gio(local_vault, "DEV-NAS 2.5G Shared Vault (/srv/dev-nas)")
+            } else {
+                open_url_with_gio(&format!("smb://{host}/"), "DEV-NAS 2.5G Shared Folders")
             }
         }
         "aurga_viewer" => {
@@ -2483,7 +2580,29 @@ fn query_dev_nas_status() -> Value {
     }
 }
 
-fn queue_dev_nas_download(download_url: &str) -> Result<Value, String> {
+const ALLOWED_NAS_DOWNLOAD_CATEGORIES: &[&str] = &[
+    "Chrome-Large-Files",
+    "ISOs-and-OS-Images",
+    "AI-Models-GGUF",
+    "Movies",
+    "Shows",
+    "Videos (Recorded)",
+    "Photos",
+];
+
+fn normalize_dev_nas_category(raw: Option<&str>) -> Result<&'static str, String> {
+    let trimmed = raw.unwrap_or("").trim();
+    if trimmed.is_empty() {
+        return Ok("Chrome-Large-Files");
+    }
+    ALLOWED_NAS_DOWNLOAD_CATEGORIES
+        .iter()
+        .copied()
+        .find(|cand| cand.eq_ignore_ascii_case(trimmed))
+        .ok_or_else(|| "Unsupported DEV-NAS destination folder category.".into())
+}
+
+fn queue_dev_nas_download(download_url: &str, category: Option<&str>) -> Result<Value, String> {
     if download_url.is_empty() || download_url.len() > 2048 {
         return Err("Provide a download URL between 1 and 2048 characters.".into());
     }
@@ -2494,9 +2613,16 @@ fn queue_dev_nas_download(download_url: &str) -> Result<Value, String> {
     {
         return Err("Only http://, https://, ftp://, and magnet: links can be queued.".into());
     }
+    let canonical_cat = normalize_dev_nas_category(category)?;
     let (ip, host, port) = resolved_dev_nas_target();
-    let payload = json!({ "url": download_url });
-    fleet_http_json(ip, &host, port, "POST", "/downloads", Some(&payload), 8)
+    let payload = json!({
+        "url": download_url,
+        "category": canonical_cat,
+    });
+    match fleet_http_json(ip, &host, port, "POST", "/api/downloads/enqueue", Some(&payload), 8) {
+        Ok(res) => Ok(res),
+        Err(_) => fleet_http_json(ip, &host, port, "POST", "/downloads", Some(&payload), 8),
+    }
 }
 
 fn open_url_with_gio(url: &str, label: &str) -> Result<String, String> {
@@ -2616,6 +2742,53 @@ mod tests {
         assert!(parse_dev_nas_endpoint(Some("http://198.51.100.10:18445")).is_err());
         assert!(parse_dev_nas_endpoint(Some("https://127.0.0.1:18445")).is_err());
         assert!(parse_dev_nas_endpoint(Some("http://127.0.0.1:80")).is_err());
+    }
+
+    #[test]
+    fn dev_nas_category_allowlist_blocks_traversal_and_defaults_cleanly() {
+        assert_eq!(normalize_dev_nas_category(None).unwrap(), "Chrome-Large-Files");
+        assert_eq!(normalize_dev_nas_category(Some("")).unwrap(), "Chrome-Large-Files");
+        assert_eq!(
+            normalize_dev_nas_category(Some("isos-and-os-images")).unwrap(),
+            "ISOs-and-OS-Images"
+        );
+        assert_eq!(
+            normalize_dev_nas_category(Some("Videos (Recorded)")).unwrap(),
+            "Videos (Recorded)"
+        );
+        assert!(normalize_dev_nas_category(Some("../etc")).is_err());
+        assert!(normalize_dev_nas_category(Some("Nextcloud-Data")).is_err());
+    }
+
+    #[test]
+    fn local_system_update_reader_handles_missing_and_valid_status_json() {
+        let dir = env::temp_dir().join(format!("devman-sysupd-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let missing_status = dir.join("missing.json");
+        let missing_reboot = dir.join("no-reboot");
+        let gov_file = dir.join("governor");
+        fs::write(&gov_file, "performance\n").unwrap();
+
+        let fallback = read_local_system_update_status(&missing_status, &missing_reboot, &gov_file);
+        assert_eq!(fallback["present"], false);
+        assert_eq!(fallback["performance_mode"], true);
+        assert_eq!(fallback["reboot_required"], false);
+
+        let valid_status = dir.join("status.json");
+        fs::write(
+            &valid_status,
+            r#"{"host":"TEST-NODE","mode":"daily","last_checked_utc":"2026-12-13T19:00:00Z","reboot_required":true,"reboot_reason_packages":["linux-image-generic","libc6"],"running_kernel":"7.0.0-47-generic","installed_kernel":"7.0.0-48-generic","performance_governor":"performance"}"#,
+        )
+        .unwrap();
+        let loaded = read_local_system_update_status(&valid_status, &missing_reboot, &gov_file);
+        assert_eq!(loaded["present"], true);
+        assert_eq!(loaded["host"], "TEST-NODE");
+        assert_eq!(loaded["reboot_required"], true);
+        assert_eq!(loaded["reboot_reason_packages"][0], "linux-image-generic");
+        assert_eq!(loaded["performance_mode"], true);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
