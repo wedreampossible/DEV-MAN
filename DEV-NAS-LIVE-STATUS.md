@@ -21,6 +21,10 @@ Reboot needed No
 | Movies | 0 | 0.000 |
 | Shows | 0 | 0.000 |
 | Downloads | 2 | 0.000 |
+DEV-BRAIN reboot needed No
+DEV-HEART reboot needed No
+DEV-NAS reboot needed No
+DEV-NODE reboot needed Yes
 
 DEV-MAN a0b967f57f7b7b7b87d4e299609d21202004911b  
 DEV-NET 7aa8478f0396c9b2b9b9183f148f20bf002c4148  
