@@ -230,16 +230,8 @@
     return fallback;
   }
 
-  // Keep evidence collected under the original per-machine keys.
-  const legacyHostIds: Record<string, string> = {
-    'dev-brain': 'dev-dad',
-    'dev-heart': 'dev-son',
-  };
-
   function hostOverride(id: string) {
-    const hosts = overrides.hosts;
-    const legacyId = legacyHostIds[id];
-    return legacyId ? { ...hosts?.[legacyId], ...hosts?.[id] } : hosts?.[id];
+    return overrides.hosts?.[id];
   }
 
   function badgeClass(st: EvidenceStatus): string {

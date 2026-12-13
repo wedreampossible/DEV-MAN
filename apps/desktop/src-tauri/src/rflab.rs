@@ -408,7 +408,7 @@ fn resolve_pro_sdr_launcher(app_key: &str) -> Option<(PathBuf, Vec<&'static str>
         _ => "gqrx",
     };
     if let Some(home) = home_dir() {
-        let helper = home.join(".local/bin/devdad-pro-sdr");
+        let helper = home.join(".local/bin/devbrain-pro-sdr");
         if is_executable_file(&helper) {
             return Some((
                 helper,
@@ -1558,7 +1558,7 @@ pub fn rf_lab(webview: tauri::Webview, request: RfLabRequest) -> Result<RfLabSna
             let app_key = request.app_key.as_deref().unwrap_or("gqrx");
             let (bin, args) = resolve_pro_sdr_launcher(app_key)
                 .ok_or_else(|| format!("Pro SDR app '{app_key}' is not installed on this computer yet."))?;
-            if app_key != "inspectrum" && bin.file_name().and_then(|s| s.to_str()) != Some("devdad-pro-sdr") {
+            if app_key != "inspectrum" && bin.file_name().and_then(|s| s.to_str()) != Some("devbrain-pro-sdr") {
                 let _ = bridge_rpc(port, "sdr_start_rtltcp", json!({"port": 1234, "freq_mhz": 101.5}), 10);
             }
             spawn_detached(&bin, &args, &[])?;

@@ -120,7 +120,7 @@ def discover_tailscale_fleet_endpoints() -> dict[str, str]:
         if not ips:
             continue
         ip4 = ips[0]
-        if any(tok in hn or tok in dns for tok in ("dev-brain", "dev-dad", "dev-cloud", "box")) and "dad_ollama_url" not in endpoints:
+        if any(tok in hn or tok in dns for tok in ("dev-brain", "dev-cloud", "box")) and "dad_ollama_url" not in endpoints:
             endpoints["dad_ts_ip"] = ip4
             endpoints["dad_ollama_url"] = f"http://{ip4}:11434"
         if any(tok in hn or tok in dns for tok in ("raspberrypi", "dev-node", "devnode")) and "node_bridge_url" not in endpoints:
@@ -153,7 +153,7 @@ def configure_fleet_stream_and_field_ops(
     env_body = (
         "# Generated dynamically by DEV-MAN Workstation Setup v1.3.3\n"
         f"DEV_NODE_BRIDGE_URL={bridge_url}\n"
-        f"DEV_DAD_OLLAMA_URL={dad_ollama}\n"
+        f"DEV_BRAIN_OLLAMA_URL={dad_ollama}\n"
         f"OLLAMA_API_BASE={dad_ollama}\n"
         f"DEV_NAS_BRIDGE_URL={nas_bridge}\n"
         f"DEV_NODE_TELEMETRY_DIR={field_data}\n"
@@ -220,7 +220,7 @@ Name=DEV-OPS
 GenericName=Full-Spectrum RF, SDR, LoRa & Defensive Security Workbench
 Comment=Connect live to DEV-OPS 8-radio stream, OpenWrt router & RTX 5080 AI briefings
 Path={field_data}
-Exec=/usr/bin/env DEV_NODE_TELEMETRY_DIR="{field_data}" DEVNODE_BRIDGE_URL="{bridge_url}" OLLAMA_URL="{dad_ollama}" DEV_DAD_OLLAMA_URL="{dad_ollama}" "{bin_dst}" --appimage-extract-and-run
+Exec=/usr/bin/env DEV_NODE_TELEMETRY_DIR="{field_data}" DEVNODE_BRIDGE_URL="{bridge_url}" OLLAMA_URL="{dad_ollama}" DEV_BRAIN_OLLAMA_URL="{dad_ollama}" "{bin_dst}" --appimage-extract-and-run
 Icon=dev-node-field-ops
 Terminal=false
 Categories=Network;HamRadio;
@@ -321,7 +321,7 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
         }
     if max_vram_mib >= 15000:
         return {
-            "id": "dev-dad-16gb",
+            "id": "dev-brain-16gb",
             "fleet_role": "DEV-BRAIN",
             "label": "DEV-BRAIN 16 GB+ CUDA Ollama Tier (12B-14B Q4_K_M)",
             "default_model": "gemma4:12b",
@@ -331,7 +331,7 @@ def select_ollama_profile(arch: str, gpus: list[dict]) -> dict:
         }
     if 7500 <= max_vram_mib <= 12000:
         return {
-            "id": "dev-son-8gb",
+            "id": "dev-heart-8gb",
             "fleet_role": "DEV-HEART",
             "label": "DEV-HEART RTX 3070 Ti / 8 GB CUDA Ollama Tier (7B-9B Q4_K_M)",
             "default_model": "mimo-v2.6:9b",
@@ -805,7 +805,7 @@ def install_lumo_code_and_launcher(log: Callable[[str], None], devman_dir: Path,
         "context_window": int(prof["context_window"]),
     }
     if fleet_ep.get("dad_ollama_url") and prof.get("fleet_role") != "DEV-BRAIN":
-        prov_map["dev-dad-rtx5080"] = {
+        prov_map["dev-brain-rtx5080"] = {
             "base_url": f"{fleet_ep['dad_ollama_url']}/v1",
             "model": "gpt-oss:20b",
             "context_window": 32768,
