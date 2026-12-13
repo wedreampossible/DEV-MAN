@@ -9,7 +9,7 @@
 - OnePlus 7 Pro 🟢 ONLINE
 
 Services 12/12
-Vault free 826.130 GiB
+Vault free 863.328 GiB
 NVMe buffer free 178.530 GiB
 Active downloads 0 at 0.00 MB/s
 Reboot needed No
@@ -24,9 +24,9 @@ Reboot needed No
 DEV-BRAIN reboot needed No
 DEV-HEART reboot needed No
 DEV-NAS reboot needed No
-DEV-NODE reboot needed Yes
+DEV-NODE reboot needed No
 
-DEV-MAN a0b967f57f7b7b7b87d4e299609d21202004911b  
+DEV-MAN 06bf8aeec6a1c82edc02bdae9e7e18e59e86d9ad  
 DEV-NET 7aa8478f0396c9b2b9b9183f148f20bf002c4148  
 
 DEV-NAS ONLINE · Services 12/12
@@ -115,6 +115,11 @@ Active downloads 0 at 0.00 MB/s · Reboot needed No
 Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
 
 DEV-NAS ONLINE · Services 12/12
+Vault free 826.130 GiB · NVMe buffer free 178.530 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 12/12
 Vault free 826.130 GiB · NVMe buffer free 178.530 GiB
 Active downloads 0 at 0.00 MB/s · Reboot needed No
 Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
