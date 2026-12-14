@@ -1839,6 +1839,7 @@ fn collect_fleet_registry_local() -> Value {
         "aurga_viewer": has_home_exec(".local/bin/launch-aurga-viewer")
             || is_executable_file(Path::new("/usr/bin/aurgav"))
             || is_executable_file(Path::new("/usr/share/aurgav/aurgav")),
+        "devcapture_studio": has_home_exec(".local/bin/devcapture"),
         "aurga_lab": has_home_exec(".local/bin/devman-aurga-lab"),
     });
 
@@ -2110,7 +2111,7 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             let usr_bin = Path::new("/usr/bin/aurgav");
             if is_executable_file(&wrapper) {
                 spawn_detached(&wrapper, &[], &[])?;
-                Ok("Launched AURGA Viewer (signed into Self-Hosted Private Cloud).".into())
+                Ok("Opened the AURGA launcher. Confirm the selected device in Viewer.".into())
             } else if is_executable_file(sys_bin) {
                 spawn_detached(sys_bin, &[], &[])?;
                 Ok("Launched AURGA Viewer.".into())
@@ -2133,6 +2134,14 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-ROUTER Update Hub")?;
             open_url_with_gio(&url, "DEV-ROUTER Self-Update & Release Hub")
         }
+        "devcapture_studio" => {
+            let studio = home.join(".local/bin/devcapture");
+            if !is_executable_file(&studio) {
+                return Err("DEV-CAPTURE Studio is unavailable on this workstation.".into());
+            }
+            spawn_detached(&studio, &["gui"], &[])?;
+            Ok("Opened DEV-CAPTURE Studio.".into())
+        }
         "aurga_hardware_lab" => {
             let lab_bin = home.join(".local/bin/devman-aurga-lab");
             if !is_executable_file(&lab_bin) {
@@ -2143,9 +2152,12 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
         }
         "browser_remote_kvm" => {
             let ov = read_fleet_local_overrides(&home.join(".config/devman/fleet-local-overrides.json"));
+            if probe_aurga_and_update_hub(&ov)["target"]["browser_desktop_supported"] != true {
+                return Err("Refresh the DEV-NODE Local Desktop status before opening it.".into());
+            }
             let raw = ov.get("update_hub_lan_url").and_then(Value::as_str);
             let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-NODE Browser Remote KVM")?;
-            open_url_with_gio(&format!("{url}/kvm?touch=1"), "DEV-NODE Live Touch Browser Remote KVM")
+            open_url_with_gio(&format!("{url}/kvm?touch=1"), "DEV-NODE Local Desktop")
         }
         _ => Err("Unknown or disallowed application launcher key.".into()),
     }
@@ -2279,6 +2291,38 @@ pub(crate) fn parse_private_fleet_http_endpoint(
     Ok((ip, host.to_string(), port, clean_url))
 }
 
+// A successful service check says nothing about video or USB on the target.
+fn aurga_report(data: &Value, now_ms: u64) -> Value {
+    let stamp = data["observed_at_ms"].as_u64();
+    let recent = stamp.is_some_and(|t| t <= now_ms.saturating_add(5_000) && now_ms <= t.saturating_add(45_000));
+    let state = if data["observation_status"] == "stale" || (stamp.is_some() && !recent) {
+        "stale"
+    } else if !recent || data["observation_status"] != "current" {
+        "unavailable"
+    } else if data["state"] == "awaiting_dongle" {
+        "disconnected"
+    } else if data["state"] == "relay_ready" && data["ok"] == true {
+        "detected"
+    } else {
+        "unavailable"
+    };
+    let host = data["attached_host"].as_str().filter(|name| {
+        state == "detected" && matches!(*name, "DEV-NODE" | "DEV-BRAIN" | "DEV-HEART" | "DEV-NAS" | "EXTERNAL-HDMI-TARGET")
+    });
+    let matched = host.is_some() && host == data["measurement_host"].as_str();
+    let hdmi = matched && data["hdmi_edid_present"] == true;
+    json!({
+        "observation": state,
+        "observed_at_ms": stamp,
+        "attached_host": host,
+        "hdmi_mode": data["hdmi_mode"].as_str().filter(|_| hdmi),
+        "audio_volume_pct": data["audio_volume_pct"].as_u64().filter(|_| hdmi && data["audio_default_aurga"] == true),
+        "usb_hid_present": data["usb_hid_present"].as_bool().filter(|_| matched),
+        "browser_desktop_supported": state == "detected" && data["browser_desktop_supported"] == true,
+        "stream_active": data["stream_active"].as_bool().filter(|_| state == "detected"),
+    })
+}
+
 fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
     let raw_cloud = overrides
         .get("aurga_cloud_lan_url")
@@ -2317,10 +2361,7 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
     let mut hub_online = false;
     let mut hub_endpoint = format!("http://127.0.0.1:{DEFAULT_UPDATE_HUB_PORT}");
     let mut published_releases = Vec::new();
-    let mut attached_host = String::from("DEV-NODE");
-    let mut hdmi_mode = String::from("1920x1080 @ 60.00 Hz (0,0)");
-    let mut audio_volume_pct: u64 = 100;
-    let mut transport_mode = String::from("relay_ready");
+    let mut observation = Value::Null;
     let mut stream_endpoint = overrides
         .get("aurga_stream_lan_endpoint")
         .and_then(Value::as_str)
@@ -2333,18 +2374,7 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
     {
         hub_endpoint = clean;
         if let Ok(anyw) = fleet_http_json(ip, &host, port, "GET", "/api/aurga/status.json", None, 2) {
-            if let Some(ah) = anyw.get("attached_host").and_then(Value::as_str) {
-                attached_host = ah.to_string();
-            }
-            if let Some(hm) = anyw.get("hdmi_mode").and_then(Value::as_str) {
-                hdmi_mode = hm.to_string();
-            }
-            if let Some(vol) = anyw.get("audio_volume_pct").and_then(Value::as_u64) {
-                audio_volume_pct = vol;
-            }
-            if let Some(tm) = anyw.get("transport_mode").and_then(Value::as_str) {
-                transport_mode = tm.to_string();
-            }
+            observation = anyw.clone();
             if let Some(se) = anyw.get("lan_stream_endpoint").and_then(Value::as_str) {
                 stream_endpoint = se.to_string();
             }
@@ -2398,7 +2428,9 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
         }
     }
 
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     json!({
+        "target": aurga_report(&observation, now.as_millis() as u64),
         "cloud_online": cloud_online,
         "cloud_endpoint": cloud_endpoint,
         "cloud_users": cloud_users,
@@ -2407,10 +2439,6 @@ fn probe_aurga_and_update_hub(overrides: &Value) -> Value {
         "update_hub_online": hub_online,
         "update_hub_endpoint": hub_endpoint,
         "lte_hub_configured": lte_hub_configured,
-        "attached_host": attached_host,
-        "hdmi_mode": hdmi_mode,
-        "audio_volume_pct": audio_volume_pct,
-        "transport_mode": transport_mode,
         "stream_endpoint": stream_endpoint,
         "stream_online": stream_online,
         "release_count": published_releases.len(),
@@ -2789,6 +2817,31 @@ mod tests {
         assert_eq!(loaded["performance_mode"], true);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn aurga_status_requires_fresh_host_specific_evidence() {
+        let missing = aurga_report(&Value::Null, 100_000);
+        assert!(missing["stream_active"].is_null());
+        assert!(missing["attached_host"].is_null());
+        let mut input = json!({"ok":true,"state":"relay_ready","observation_status":"current",
+            "observed_at_ms":100_000,"attached_host":"DEV-NODE","measurement_host":"DEV-NODE",
+            "hdmi_edid_present":true,"usb_hid_present":false,"hdmi_mode":"720p",
+            "audio_default_aurga":true,"audio_volume_pct":0});
+        assert_eq!(aurga_report(&input, 100_100)["audio_volume_pct"], 0);
+        assert_eq!(aurga_report(&input, 100_100)["usb_hid_present"], false);
+        assert_eq!(aurga_report(&input, 145_001)["observation"], "stale");
+        assert!(aurga_report(&input, 145_001)["attached_host"].is_null());
+        input["browser_desktop_supported"] = json!(true);
+        input["stream_active"] = json!(true);
+        assert_eq!(aurga_report(&input, 100_100)["stream_active"], true);
+        assert!(aurga_report(&input, 145_001)["stream_active"].is_null());
+        assert_eq!(aurga_report(&input, 145_001)["browser_desktop_supported"], false);
+        assert_eq!(aurga_report(&input, 94_999)["observation"], "stale");
+        input["attached_host"] = json!("DEV-HEART");
+        assert!(aurga_report(&input, 100_100)["hdmi_mode"].is_null());
+        input["state"] = json!("awaiting_dongle");
+        assert_eq!(aurga_report(&input, 100_100)["observation"], "disconnected");
     }
 
     #[test]

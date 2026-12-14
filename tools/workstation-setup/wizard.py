@@ -953,11 +953,12 @@ def setup_gdrive_readonly(log: Callable[[str], None]) -> bool:
 
 
 def rewrite_home_paths(raw: str, home: Path, dev_lib: Path, projects_root: Path) -> str:
-    """Dynamically remap any prior Linux /home/<user>/... paths in projects.json to this workstation."""
-    rewritten = re.sub(r"/home/[^/\"'\s]+/Development Library", str(dev_lib), raw)
+    """Dynamically remap any prior Linux user paths in projects.json to this workstation."""
+    prefix = re.escape(str(Path("/", "home")))
+    rewritten = re.sub(prefix + r"/[^/\"'\s]+/Development Library", str(dev_lib), raw)
     for pname in PORTFOLIO_REPOS:
-        rewritten = re.sub(rf"/home/[^/\"'\s]+/{re.escape(pname)}\b", str(projects_root / pname), rewritten)
-    rewritten = re.sub(r"/home/[^/\"'\s]+(?=[/\"'\s]|$)", str(home), rewritten)
+        rewritten = re.sub(prefix + rf"/[^/\"'\s]+/{re.escape(pname)}\b", str(projects_root / pname), rewritten)
+    rewritten = re.sub(prefix + r"/[^/\"'\s]+(?=[/\"'\s]|$)", str(home), rewritten)
     return rewritten
 
 

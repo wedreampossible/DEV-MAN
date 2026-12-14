@@ -115,29 +115,39 @@ public final class DevRouterUpdater {
         public final String transportMode;
         public final String hdmiMode;
         public final int audioVolumePct;
-        public final boolean usbHidPresent;
+        public final Boolean usbHidPresent;
+        public final long observedAtMs;
+        public final boolean browserDesktopSupported;
+        public final Boolean streamActive;
+
+        public boolean current(long now) {
+            return observedAtMs > 0 && observedAtMs >= now - 45000 && observedAtMs <= now + 5000;
+        }
 
         public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
                                String lanCloudUrl, String lteCloudUrl, String streamEndpoint) {
             this(lanCloudOnline, lteCloudOnline, directStreamOnline, lanCloudUrl, lteCloudUrl, streamEndpoint,
-                    "DEV-NODE", "relay_ready", "1920x1080 @ 60.00 Hz (0,0)", 100, true);
+                    "UNKNOWN", "unknown", "unconfirmed", -1, null, 0, false, null);
         }
 
         public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
                                String lanCloudUrl, String lteCloudUrl, String streamEndpoint,
                                String attachedHost, String transportMode, String hdmiMode,
-                               int audioVolumePct, boolean usbHidPresent) {
+                               int audioVolumePct, Boolean usbHidPresent, long observedAtMs, boolean browserDesktopSupported, Boolean streamActive) {
             this.lanCloudOnline = lanCloudOnline;
             this.lteCloudOnline = lteCloudOnline;
             this.directStreamOnline = directStreamOnline;
             this.lanCloudUrl = lanCloudUrl;
             this.lteCloudUrl = lteCloudUrl;
             this.streamEndpoint = streamEndpoint;
-            this.attachedHost = attachedHost != null && !attachedHost.isEmpty() ? attachedHost : "DEV-NODE";
-            this.transportMode = transportMode != null ? transportMode : "relay_ready";
-            this.hdmiMode = hdmiMode != null && !hdmiMode.isEmpty() ? hdmiMode : "1920x1080 @ 60.00 Hz (0,0)";
+            this.attachedHost = attachedHost != null && !attachedHost.isEmpty() ? attachedHost : "UNKNOWN";
+            this.transportMode = transportMode != null ? transportMode : "unknown";
+            this.hdmiMode = hdmiMode != null && !hdmiMode.isEmpty() ? hdmiMode : "unconfirmed";
             this.audioVolumePct = audioVolumePct;
             this.usbHidPresent = usbHidPresent;
+            this.observedAtMs = observedAtMs;
+            this.browserDesktopSupported = browserDesktopSupported;
+            this.streamActive = streamActive;
         }
 
         public String recommendedServerUrl(boolean onWifiLan) {
@@ -152,16 +162,30 @@ public final class DevRouterUpdater {
         if (json == null || json.isEmpty()) {
             return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, "");
         }
+        long stamp = extractJsonLong(json, "observed_at_ms", 0L);
+        long now = System.currentTimeMillis();
+        if (stamp < now - 45000 || stamp > now + 5000
+                || !"current".equals(extractJsonString(json, "observation_status"))
+                || !"relay_ready".equals(extractJsonString(json, "state"))
+                || !Boolean.TRUE.equals(extractJsonBoolean(json, "ok"))) {
+            return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, "");
+        }
         String host = extractJsonString(json, "attached_host");
+        if (host == null || !host.matches("DEV-(NODE|BRAIN|HEART|NAS)|EXTERNAL-HDMI-TARGET")) host = null;
+        boolean local = host != null && host.equals(extractJsonString(json, "measurement_host"));
+        boolean hdmi = local && Boolean.TRUE.equals(extractJsonBoolean(json, "hdmi_edid_present"));
         String tmode = extractJsonString(json, "transport_mode");
-        String hmode = extractJsonString(json, "hdmi_mode");
-        int vol = (int) extractJsonLong(json, "audio_volume_pct", 100L);
-        boolean hid = !json.contains("\"usb_hid_present\": false") && !json.contains("\"usb_hid_present\":false");
+        String hmode = hdmi ? extractJsonString(json, "hdmi_mode") : null;
+        long pct = hdmi && Boolean.TRUE.equals(extractJsonBoolean(json, "audio_default_aurga"))
+                ? extractJsonLong(json, "audio_volume_pct", -1L) : -1L;
+        int vol = pct >= 0 && pct <= Integer.MAX_VALUE ? (int) pct : -1;
+        Boolean hid = local ? extractJsonBoolean(json, "usb_hid_present") : null;
+        boolean desktop = Boolean.TRUE.equals(extractJsonBoolean(json, "browser_desktop_supported"));
         String lanStream = extractJsonString(json, "lan_stream_endpoint");
         String lteStream = extractJsonString(json, "lte_stream_endpoint");
         String chosenStream = (lanStream != null && !lanStream.isEmpty()) ? lanStream : (lteStream != null ? lteStream : "");
         return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, chosenStream,
-                host, tmode, hmode, vol, hid);
+                host, tmode, hmode, vol, hid, stamp, desktop, extractJsonBoolean(json, "stream_active"));
     }
 
     public static boolean isValidSha256Hex(String digest) {
@@ -339,6 +363,11 @@ public final class DevRouterUpdater {
         Pattern p = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"([^\"]*)\"");
         Matcher m = p.matcher(block);
         return m.find() ? m.group(1) : null;
+    }
+
+    private static Boolean extractJsonBoolean(String block, String key) {
+        Matcher m = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*(true|false)\\s*[,}]").matcher(block);
+        return m.find() ? Boolean.valueOf(m.group(1)) : null;
     }
 
     private static long extractJsonLong(String block, String key, long fallback) {
@@ -596,7 +625,8 @@ public final class DevRouterUpdater {
             return new KvmReachability(
                     parsed.lanCloudOnline, parsed.lteCloudOnline, parsed.directStreamOnline,
                     lanCloudUrl, lteCloudUrl, !activeStream.isEmpty() ? activeStream : parsed.streamEndpoint,
-                    parsed.attachedHost, parsed.transportMode, parsed.hdmiMode, parsed.audioVolumePct, parsed.usbHidPresent
+                    parsed.attachedHost, parsed.transportMode, parsed.hdmiMode, parsed.audioVolumePct, parsed.usbHidPresent,
+                    parsed.observedAtMs, parsed.browserDesktopSupported, parsed.streamActive
             );
         }
         return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, activeStream);
