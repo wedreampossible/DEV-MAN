@@ -22,6 +22,7 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.location.Location;
 import android.location.LocationManager;
+import android.media.MediaPlayer;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -43,12 +44,14 @@ import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.VideoView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -142,6 +145,13 @@ public class MainActivity extends Activity {
     private TextView lblAurgaStreamState;
     private TextView lblAurgaTransport;
     private Button btnBrowserKvm;
+    private int castRefresh;
+    private VideoView castPreview;
+    private FrameLayout previewFrame;
+    private Button previewStart, previewStop;
+    private TextView previewStatus;
+    private final Runnable noPreviewFrame = () ->
+            stopPreview("No video frame. Check the broadcaster, USB link and ADB reverse.");
     private TextView lblDevRouterUpdateStatus;
     private DevRouterUpdater.KvmReachability lastKvmReachability;
     private File pendingVerifiedUpdateApk;
@@ -248,6 +258,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        stopPreview("Preview stopped while the app was in the background.");
         persistEndpointSettings();
         super.onPause();
     }
@@ -313,6 +324,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        castRefresh++;
+        lastKvmReachability = null;
+        stopPreview("Preview stopped.");
         super.onDestroy();
         try {
             unregisterReceiver(usbReceiver);
@@ -608,7 +622,7 @@ public class MainActivity extends Activity {
         hdrTop.addView(btnRefresh);
         hdr.addView(hdrTop);
 
-        lblTopBadges = makeText("RF Lab · DEV-NAS · AURGA Anywhere KVM · Dual-GPU AI", 10.2f, Color.rgb(162, 184, 210), false);
+        lblTopBadges = makeText("RF Lab · DEV-NAS · DEV-CAST · Dual-GPU AI", 10.2f, Color.rgb(162, 184, 210), false);
         lblTopBadges.setMaxLines(2);
         lblTopBadges.setEllipsize(android.text.TextUtils.TruncateAt.END);
         lblTopBadges.setPadding(0, dp(3), 0, 0);
@@ -639,7 +653,7 @@ public class MainActivity extends Activity {
                 "5 · Wi-Fi Monitor",
                 "6 · Phone Drivers",
                 "7 · DEV-NAS Vault",
-                "8 · AURGA KVM & Updates"
+                "8 · DEV-CAST Live KVM, Wi-Fi & Updates"
         };
         for (int i = 0; i < tabNames.length; i++) {
             final int idx = i;
@@ -686,6 +700,7 @@ public class MainActivity extends Activity {
     }
 
     private void selectTab(int index) {
+        if (index != 7) stopPreview("Preview stopped.");
         for (int i = 0; i < tabPages.size(); i++) {
             boolean active = (i == index);
             tabPages.get(i).setVisibility(active ? View.VISIBLE : View.GONE);
@@ -1201,17 +1216,17 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------
-    // Tab 7 (UI Tab 8): Self-Hosted AURGA Private KVM & DEV-ROUTER Self-Update Hub
+    // Tab 7 (UI Tab 8): DEV-CAST & DEV-ROUTER Self-Update Hub
     // ------------------------------------------------------------------
 
     private View buildTab7AurgaAndUpdates() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
 
-        // Card 1: AURGA Anywhere KVM (Plug-Anywhere Roaming · Ethernet / Wi-Fi / 5G-LTE)
+        // Physical target, stock client and separate local playback.
         LinearLayout kvmCard = makePanel();
-        kvmCard.addView(makeText("DEV-CAPTURE Physical HDMI Target", 13f, Color.rgb(125, 243, 218), true));
-        lblAurgaTransport = makeText("Locating physical AURGA unit & probing LAN / 5G-LTE Tailscale paths...", 10.5f, Color.rgb(175, 198, 224), true);
+        kvmCard.addView(makeText("DEV-CAST physical HDMI target", 13f, Color.rgb(125, 243, 218), true));
+        lblAurgaTransport = makeText("Checking device and relay readings…", 10.5f, Color.rgb(175, 198, 224), true);
         kvmCard.addView(lblAurgaTransport);
 
         LinearLayout badgeRow = new LinearLayout(this);
@@ -1250,8 +1265,8 @@ public class MainActivity extends Activity {
         aurgaLteRow.addView(entryAurgaLteUrl, weight1());
         kvmCard.addView(aurgaLteRow);
 
-        Button btnOpenAurga = makeButton("🚀 Launch AURGA Viewer (copy server URL)", true);
-        btnOpenAurga.setOnClickListener(v -> openAurgaViewerWithActiveServerUrl());
+        Button btnOpenAurga = makeButton("Open stock AURGA Viewer for HDMI and control", true);
+        btnOpenAurga.setOnClickListener(v -> openStockViewer());
         LinearLayout.LayoutParams fullBtnLp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp1.setMargins(dp(3), dp(4), dp(3), dp(2));
         kvmCard.addView(btnOpenAurga, fullBtnLp1);
@@ -1266,13 +1281,30 @@ public class MainActivity extends Activity {
         btnProbeKvm.setOnClickListener(v -> refreshAurgaAndUpdaterStatus(true));
         kvmActRow.addView(btnProbeKvm, weight1());
         kvmCard.addView(kvmActRow);
+        LinearLayout wifiRow = new LinearLayout(this);
+        Button wifi = makeButton("Phone Wi-Fi settings", false);
+        wifi.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+            } catch (RuntimeException unavailable) {
+                setActivity("Wi-Fi settings unavailable on this device.");
+            }
+        });
+        Button copy = makeButton("Copy Viewer URL", false);
+        copy.setOnClickListener(v -> copyViewerServerUrl());
+        wifiRow.addView(wifi, weight1());
+        wifiRow.addView(copy, weight1());
+        kvmCard.addView(wifiRow);
+        kvmCard.addView(makeText("Change the phone network in Settings. Configure the stick in Viewer. "
+                + "DEV-NODE Local Desktop shows a different source.", 11f, Color.rgb(175, 198, 224), false));
         outer.addView(kvmCard);
+        outer.addView(buildCastPreview());
 
         // Card 2: Self-Hosted DEV-ROUTER Update Engine
         LinearLayout updCard = makePanel();
         LinearLayout.LayoutParams cardGap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         cardGap.setMargins(0, dp(7), 0, 0);
-        updCard.addView(makeText("Update from DEV-ROUTER (SHA-256 Verified · Zero Google Drive)", 12.8f, Color.rgb(125, 243, 218), true));
+        updCard.addView(makeText("DEV-ROUTER updates", 12.8f, Color.rgb(125, 243, 218), true));
 
         LinearLayout hubLanRow = new LinearLayout(this);
         hubLanRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -1305,7 +1337,7 @@ public class MainActivity extends Activity {
         ulp.setMargins(0, dp(4), 0, dp(5));
         updCard.addView(lblDevRouterUpdateStatus, ulp);
 
-        Button btnPullUpdate = makeButton("⬇️ Update from DEV-ROUTER (SHA-256 Verified)", true);
+        Button btnPullUpdate = makeButton("Download and verify update", true);
         btnPullUpdate.setOnClickListener(v -> checkAndPullDevRouterUpdate(true));
         LinearLayout.LayoutParams fullBtnLp2 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp2.setMargins(dp(3), dp(2), dp(3), dp(2));
@@ -1438,10 +1470,11 @@ public class MainActivity extends Activity {
         final int curCode = installedVersionCode();
         final String curName = installedVersionName();
 
+        final int request = ++castRefresh;
+        lastKvmReachability = null;
+        if (btnBrowserKvm != null) btnBrowserKvm.setEnabled(false);
         if (lblAurgaTransport != null) {
-            lblAurgaTransport.setText(onWifi
-                    ? "ACTIVE TRANSPORT: WI-FI / LAN (Preferring DEV-ROUTER LAN Gateway)"
-                    : "ACTIVE TRANSPORT: 5G / LTE + TAILSCALE HTTPS");
+            lblAurgaTransport.setText("Checking DEV-CAST and relay status…");
         }
 
         bg.execute(() -> {
@@ -1449,21 +1482,24 @@ public class MainActivity extends Activity {
             final List<String> hubOrder = DevRouterUpdater.orderedHubBases(hubLan, hubLte, hubTsHttp, !onWifi);
             final DevRouterUpdater.KvmReachability kvm = DevRouterUpdater.probeAurgaAnywhere(
                     aurgaLan, aurgaLte, streamLan, streamLte, hubOrder);
-            final DevRouterUpdater.ManifestProbeResult probe = DevRouterUpdater.probeManifestMultiPath(hubOrder, getPackageName());
-
             ui.post(() -> {
+                if (request != castRefresh || isDestroyed()) return;
                 lastKvmReachability = kvm;
                 showAurgaTarget(kvm);
                 styleBadgePill(badgeAurgaLanBox, lblAurgaLanState, kvm.lanCloudOnline, kvm.lanCloudOnline ? "REACHABLE" : "UNCONFIRMED");
                 styleBadgePill(badgeAurgaLteBox, lblAurgaLteState, kvm.lteCloudOnline, kvm.lteCloudOnline ? "REACHABLE" : "UNCONFIRMED");
                 styleBadgePill(badgeAurgaStreamBox, lblAurgaStreamState, kvm.directStreamOnline, kvm.directStreamOnline ? "REACHABLE" : "UNCONFIRMED");
 
+            });
+            final DevRouterUpdater.ManifestProbeResult probe = DevRouterUpdater.probeManifestMultiPath(hubOrder, getPackageName());
+            ui.post(() -> {
+                if (request != castRefresh || isDestroyed()) return;
                 if (lblDevRouterUpdateStatus != null) {
                     if (probe.ok && probe.release != null) {
                         DevRouterUpdater.ReleaseInfo r = probe.release;
                         String state = r.versionCode > curCode
                                 ? ("UPDATE AVAILABLE (" + curName + " -> " + r.versionName + ")")
-                                : "UP TO DATE (SHA-256 Published & Verified)";
+                                : "No newer version listed";
                         String txt = "Status       : " + state + "\n"
                                 + "Installed    : DEV-APP v" + curName + " (code " + curCode + ")\n"
                                 + "DEV-ROUTER   : v" + r.versionName + " (code " + r.versionCode + ") · " + (r.sizeBytes / 1024) + " KiB\n"
@@ -1471,7 +1507,7 @@ public class MainActivity extends Activity {
                                 + "SHA-256      : " + r.sha256;
                         lblDevRouterUpdateStatus.setText(txt);
                         if (manualLog) {
-                            setConsole("# AURGA Private KVM & DEV-ROUTER Self-Update Hub\n"
+                            setConsole("# DEV-CAST and DEV-ROUTER Update Hub\n"
                                     + "• LAN Cloud (" + aurgaLan + "): " + (kvm.lanCloudOnline ? "ONLINE" : "OFFLINE") + "\n"
                                     + "• 5G/LTE Cloud (" + aurgaLte + "): " + (kvm.lteCloudOnline ? "ONLINE" : "STANDBY") + "\n"
                                     + "• Relay TCP (:36459): " + (kvm.directStreamOnline ? "REACHABLE" : "UNCONFIRMED") + "\n\n"
@@ -1495,43 +1531,119 @@ public class MainActivity extends Activity {
         long now = System.currentTimeMillis();
         boolean fresh = kvm.current(now);
         if (btnBrowserKvm != null) btnBrowserKvm.setEnabled(fresh && kvm.browserDesktopSupported);
-        if (!fresh) {
-            lblAurgaTransport.setText("Target unconfirmed. Refresh the locator and check the picture in Viewer.");
-            return;
-        }
-        String usb = kvm.usbHidPresent == null ? "unconfirmed" : kvm.usbHidPresent ? "detected" : "absent";
-        String volume = kvm.audioVolumePct < 0 ? "unconfirmed" : kvm.audioVolumePct + "%";
-        String stream = kvm.streamActive == null ? "Stream unconfirmed"
-                : kvm.streamActive ? "Live Stream Active" : "Stream inactive";
-        lblAurgaTransport.setText("Relay Ready · " + stream + " · " + kvm.attachedHost + " · HDMI " + kvm.hdmiMode
-                + " · Output volume " + volume + " · USB " + usb
-                + "\nCheck the live picture and controls in Viewer.");
-        ui.postDelayed(() -> showAurgaTarget(kvm), kvm.observedAtMs + 45001 - now);
+        lblAurgaTransport.setText(kvm.targetSummary(now));
+        if (fresh) ui.postDelayed(() -> showAurgaTarget(kvm), kvm.nextExpiry(now) - now);
     }
 
-    private void openAurgaViewerWithActiveServerUrl() {
+    private View buildCastPreview() {
+        LinearLayout panel = makePanel();
+        panel.addView(makeText("Local video preview", 13f, Color.rgb(125, 243, 218), true));
+        panel.addView(makeText("View only · Test chart or selected V4L2 camera. Requires the owner’s "
+                + "broadcaster and an ADB reverse connection. The source is independent of the stock relay.",
+                11f, Color.rgb(175, 198, 224), false));
+        previewFrame = new FrameLayout(this);
+        previewFrame.setBackgroundColor(Color.BLACK);
+        previewFrame.setVisibility(View.GONE);
+        panel.addView(previewFrame, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(200)));
+        previewStatus = makeText("Preview stopped.", 11.5f, Color.rgb(175, 198, 224), true);
+        panel.addView(previewStatus);
+        LinearLayout actions = new LinearLayout(this);
+        previewStart = makeButton("Start preview", true);
+        previewStop = makeButton("Stop", false);
+        previewStop.setEnabled(false);
+        previewStart.setOnClickListener(v -> startPreview());
+        previewStop.setOnClickListener(v -> stopPreview("Preview stopped."));
+        actions.addView(previewStart, weight1());
+        actions.addView(previewStop, weight1());
+        panel.addView(actions);
+        return panel;
+    }
+
+    private void startPreview() {
+        if (castPreview != null || isDestroyed() || isFinishing()) return;
+        final VideoView view = new VideoView(this);
+        castPreview = view;
+        previewStart.setEnabled(false);
+        previewStop.setEnabled(true);
+        previewFrame.setVisibility(View.VISIBLE);
+        previewFrame.addView(view, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        previewStatus.setText("Waiting for video…");
+        view.setOnErrorListener((player, what, extra) -> {
+            if (castPreview == view) stopPreview("Cannot play. Check the USB connection and MPEG-TS support.");
+            return true;
+        });
+        view.setOnCompletionListener(player -> {
+            if (castPreview == view) stopPreview("Preview ended.");
+        });
+        view.setOnInfoListener((player, what, extra) -> {
+            if (castPreview != view) return false;
+            if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                ui.removeCallbacks(noPreviewFrame);
+                previewStatus.setText("Playing local preview");
+            } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) {
+                previewStatus.setText("Buffering…");
+            } else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) {
+                previewStatus.setText("Local preview connected");
+            }
+            return false;
+        });
+        try {
+            // The preview URL is immutable. Neither intents nor hub data can replace it.
+            Map<String, String> headers = new HashMap<>();
+            headers.put("android-allow-cross-domain-redirect", "0");
+            ui.postDelayed(noPreviewFrame, 20000);
+            view.setVideoURI(Uri.parse("http://127.0.0.1:18746/stream/video"), headers);
+            view.start();
+        } catch (RuntimeException unavailable) {
+            stopPreview("Playback unavailable on this phone.");
+        }
+    }
+
+    private void stopPreview(String message) {
+        VideoView view = castPreview;
+        if (view == null) return;
+        castPreview = null;
+        ui.removeCallbacks(noPreviewFrame);
+        try {
+            view.stopPlayback();
+        } catch (IllegalStateException ignored) {
+            // A decoder can stop on its own while being detached.
+        }
+        previewFrame.removeView(view);
+        previewFrame.setVisibility(View.GONE);
+        previewStatus.setText(message);
+        previewStart.setEnabled(true);
+        previewStop.setEnabled(false);
+    }
+
+    private void copyViewerServerUrl() {
         boolean onWifi = isOnWifiLanTransport();
         String chosenUrl = lastKvmReachability == null
                 ? (onWifi ? getAurgaLanUrl() : getAurgaLteUrl())
                 : lastKvmReachability.recommendedServerUrl(onWifi);
-        String result = "Copy the server URL from the AURGA tab.";
+        String result = "Could not copy the Viewer URL.";
         try {
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cb != null) {
-                cb.setPrimaryClip(ClipData.newPlainText("AURGA private server", chosenUrl));
+                cb.setPrimaryClip(ClipData.newPlainText("DEV-CAST Viewer server", chosenUrl));
                 result = "Private server URL copied for Viewer sign-in.";
             }
         } catch (Exception ignored) {
         }
         Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+    }
+
+    private void openStockViewer() {
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.qstec.aurgaviewer");
-        if (launch != null) {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (launch == null) {
+            Toast.makeText(this, "Viewer is missing. Use the DEV-ROUTER release portal.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
             startActivity(launch);
-            setActivity(result + " Opened AURGA Viewer.");
-        } else {
-            setActivity("Install AURGA Viewer from the DEV-ROUTER Release Hub.");
-            openExternalNasUrl((onWifi ? getUpdateLanUrl() : getUpdateLteUrl()) + "/files/AURGA-Viewer-Android.apk", "AURGA Viewer APK");
+        } catch (RuntimeException unavailable) {
+            setActivity("Could not open the stock Viewer.");
         }
     }
 
@@ -1544,7 +1656,7 @@ public class MainActivity extends Activity {
         if (!url.contains("?")) {
             url = url + "?touch=1";
         }
-        openExternalNasUrl(url, "DEV-NODE Live Touch Browser KVM");
+        openExternalNasUrl(url, "DEV-NODE Local Desktop");
     }
 
     private void openDevNetMobileCompanion() {
@@ -2009,7 +2121,7 @@ public class MainActivity extends Activity {
         consoleView = makeText(
                 "DEV-APP v" + installedVersionName() + " ready.\n"
                 + "RF Lab (:18443), DEV-NAS Vault (:18445), Dual-GPU BRAIN+HEART (:11434 / :11436), "
-                + "AURGA Anywhere KVM (:18480 / :8448 / :36459) & DEV-ROUTER Self-Updater (:18488 / :8488) armed.",
+                + "Open tab 8 for DEV-CAST and DEV-ROUTER updates.",
                 10.6f, Color.rgb(225, 236, 248), false);
         consoleView.setTypeface(Typeface.MONOSPACE);
         consoleView.setPadding(dp(8), dp(7), dp(8), dp(7));

@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Keep signing variables out of the compiler, tests and unsigned builds.
+export -n DEV_APP_KS_PASS DEV_APP_KEY_PASS DEV_APP_KEYSTORE DEV_APP_KEY_ALIAS
+
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 PROJ="$SCRIPT_DIR"
 
@@ -151,15 +154,100 @@ if [[ "${1:-}" == "--unsigned" ]]; then
   echo "Unsigned test artifact only: $BUILD/aligned.apk"
   exit 0
 fi
-if [[ ! -f "$KEYSTORE" || -L "$KEYSTORE" || ! -O "$KEYSTORE" || $(stat -c %a "$KEYSTORE") != 600 ]]; then
-  echo "An existing owner-only release keystore is required." >&2
-  exit 1
-fi
-: "${DEV_APP_KS_PASS:?Provide the private signing input outside the source tree}"
-export DEV_APP_KEY_PASS="${DEV_APP_KEY_PASS:-$DEV_APP_KS_PASS}"
+# Sign with a complete environment or a private data file. Never source it.
+# DEV_APP_KS_PASS is required. DEV_APP_KEY_PASS defaults to the same value.
+# Optional DEV_APP_KEYSTORE and DEV_APP_KEY_ALIAS override the release defaults.
+sign_release() (
+  export DEV_APP_KS_PASS DEV_APP_KEY_PASS DEV_APP_KEYSTORE DEV_APP_KEY_ALIAS
+  exec /usr/bin/python3 -I -B - "$@" <<'PY_SIGN'
+import os
+import re
+import stat
+import sys
+
+STORE = "DEV_APP_KS_PASS"
+KEY = "DEV_APP_KEY_PASS"
+PATH_KEY = "DEV_APP_KEYSTORE"
+ALIAS = "DEV_APP_KEY_ALIAS"
+FIELDS = (STORE, KEY, PATH_KEY, ALIAS)
+MAX_BYTES = 16384
+
+
+def read_private_file():
+    # Resolve each component without following links, then inspect the open file.
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    home = os.environ["HOME"]
+    if not os.path.isabs(home) or os.path.realpath(home) != home:
+        raise ValueError
+    directory = os.open(home, flags)
+    try:
+        for component in (".config", "devman"):
+            child = os.open(component, flags, dir_fd=directory)
+            os.close(directory)
+            directory = child
+        fd = os.open("android-signing.env", os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK,
+                     dir_fd=directory)
+    finally:
+        os.close(directory)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600
+                or not 0 < info.st_size <= MAX_BYTES):
+            raise ValueError
+        data = stream.read(MAX_BYTES + 1)
+        if len(data) != info.st_size:
+            raise ValueError
+    values = {}
+    for raw in data.decode("utf-8").split("\n"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, sep, value = line.removeprefix("export ").partition("=")
+        if not sep or name not in FIELDS or name in values or not value:
+            raise ValueError
+        if value[0] in ("'", '"'):
+            if len(value) < 2 or value[-1] != value[0] or value[0] in value[1:-1]:
+                raise ValueError
+            value = value[1:-1]
+        elif any(char.isspace() or char in ("'", '"') for char in value):
+            raise ValueError
+        values[name] = value
+    return values
+
+
+try:
+    supplied = {name: os.environ[name] for name in FIELDS if name in os.environ}
+    values = supplied if STORE in supplied or KEY in supplied else {**read_private_file(), **supplied}
+    if STORE not in values or any(not v or not v.isprintable() for v in values.values()):
+        raise ValueError
+    args = sys.argv[1:]
+    path_index = args.index("--ks") + 1
+    alias_index = args.index("--ks-key-alias") + 1
+    path = values.get(PATH_KEY, args[path_index])
+    if path.startswith("~/"):
+        path = os.environ["HOME"] + path[1:]
+    if not os.path.isabs(path) or path != os.path.realpath(path):
+        raise ValueError
+    info = os.lstat(path)
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_size
+            or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600):
+        raise ValueError
+    alias = values.get(ALIAS, args[alias_index])
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", alias):
+        raise ValueError
+    args[path_index], args[alias_index] = path, alias
+    env = os.environ.copy()
+    env[STORE] = values[STORE]
+    env[KEY] = values.get(KEY, values[STORE])
+    os.execve(args[0], args, env)
+except (IndexError, KeyError, OSError, ValueError):
+    raise SystemExit("Cannot sign. Check signer, alias and private 0600 keystore and signing settings.") from None
+PY_SIGN
+)
 mkdir -p "$RELEASE_DIR"
 OUT_APK="$BUILD/DEV-APP.apk"
-"$APKSIGNER_BIN" sign \
+sign_release "$APKSIGNER_BIN" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias "fieldops" \
   --ks-pass env:DEV_APP_KS_PASS \

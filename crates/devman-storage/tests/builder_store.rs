@@ -17,6 +17,8 @@ const TEMPLATE: &str = "local-ai-workstation";
 const TIME: i64 = 1_700_000_000_000_000;
 const BUILDER_APPLICATION_ID: i64 = 1145913905;
 
+mod support;
+
 fn base() -> PathBuf {
     let p = PathBuf::from(env::var_os("DMN_STORAGE_TEST_BASE").expect("dedicated fixture base required"));
     assert!(p.is_absolute() && p.is_dir());
@@ -197,6 +199,9 @@ fn empty() {
 #[test]
 #[ignore = "fixture child; started only by the tests in this file"]
 fn storage_fixture_child() {
+    let root = PathBuf::from(env::var_os("XDG_DATA_HOME").expect("test XDG root"));
+    assert_eq!(root.parent(), Some(base().as_path()));
+    assert!(root.is_dir() && !root.is_symlink());
     let action = env::var("DMN_STORAGE_FIXTURE_ACTION").expect("fixture action required");
     match action.as_str() {
         "init" => init(), "reopen" => reopen(),
@@ -210,6 +215,7 @@ fn storage_fixture_child() {
 
 #[test]
 fn builder_state_persists_across_restart() {
+    if support::ran_in_child() { return; }
     let root = root("builder_lifecycle");
     child(&root, "init");
     let db = builder_db(&root);
@@ -233,6 +239,7 @@ fn builder_state_persists_across_restart() {
 
 #[test]
 fn builder_leaves_project_catalog_unchanged() {
+    if support::ran_in_child() { return; }
     let root = root("builder_catalog");
     child(&root, "catalog_create");
     let before = fs::read(catalog_db(&root)).unwrap();
@@ -245,6 +252,7 @@ fn builder_leaves_project_catalog_unchanged() {
 
 #[test]
 fn builder_refuses_unknown_databases_unchanged() {
+    if support::ran_in_child() { return; }
     let cases = [
         ("builder_newer", format!("PRAGMA application_id={BUILDER_APPLICATION_ID}; PRAGMA user_version=99; CREATE TABLE future(value);")),
         ("builder_foreign", "PRAGMA application_id=1145916977; PRAGMA user_version=1; CREATE TABLE projects(value);".to_owned()),
@@ -346,6 +354,7 @@ fn parts_lifecycle() {
 
 #[test]
 fn migrate_populated_v1_and_track_project_stock_exactly_once() {
+    if support::ran_in_child() { return; }
     let root=root("builder_parts_migration");
     child(&root,"catalog_create");
     child(&root,"catalog_builder");

@@ -22,7 +22,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Self-Hosted DEV-ROUTER Update & AURGA Private KVM Probe Engine.
+ * DEV-ROUTER updates and DEV-CAST status.
  * Zero external JSON library dependencies in core parser/SHA-256 routines so JVM unit tests run natively.
  */
 public final class DevRouterUpdater {
@@ -119,21 +119,61 @@ public final class DevRouterUpdater {
         public final long observedAtMs;
         public final boolean browserDesktopSupported;
         public final Boolean streamActive;
+        public final String usbHost;
+        public final long usbObservedAtMs;
+        public final long measurementObservedAtMs;
+        public final boolean relayReady;
+
+        private static boolean fresh(long stamp, long now) {
+            return stamp > 0 && stamp >= now - 45000 && stamp <= now + 5000;
+        }
+
+        public String targetSummary(long now) {
+            if (!current(now)) {
+                return "Location and stream unconfirmed. Refresh for a current reading.\n"
+                        + "FEL recovery is not reported by the hub.";
+            }
+            String relay = relayReady ? "Relay Ready" : "Waiting for device";
+            String media = streamActive == null ? "Stream unconfirmed"
+                    : streamActive ? "Live Stream Active" : "Stream inactive";
+            String display = "HDMI target unconfirmed";
+            if (fresh(measurementObservedAtMs, now)) {
+                display = "HDMI · " + attachedHost + " · " + hdmiMode;
+                if (audioVolumePct >= 0) display += " · Volume " + audioVolumePct + "%";
+            }
+            String usb = "USB location unconfirmed";
+            if (usbHidPresent != null && fresh(usbObservedAtMs, now)) {
+                usb = (usbHidPresent ? "USB HID detected on " : "USB HID absent on ") + usbHost;
+            }
+            return relay + " · " + media + "\n" + display + "\n" + usb
+                    + "\nFEL recovery is not reported by the hub.";
+        }
+
+        public long nextExpiry(long now) {
+            long next = Long.MAX_VALUE;
+            for (long timestamp : new long[]{observedAtMs, usbObservedAtMs, measurementObservedAtMs}) {
+                if (fresh(timestamp, now)) next = Math.min(next, timestamp + 45001);
+            }
+            return next;
+        }
 
         public boolean current(long now) {
-            return observedAtMs > 0 && observedAtMs >= now - 45000 && observedAtMs <= now + 5000;
+            return fresh(observedAtMs, now);
         }
 
         public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
                                String lanCloudUrl, String lteCloudUrl, String streamEndpoint) {
             this(lanCloudOnline, lteCloudOnline, directStreamOnline, lanCloudUrl, lteCloudUrl, streamEndpoint,
-                    "UNKNOWN", "unknown", "unconfirmed", -1, null, 0, false, null);
+                    "UNKNOWN", "unknown", "unconfirmed", -1, null, 0, false, null, null, 0, 0, false);
         }
 
         public KvmReachability(boolean lanCloudOnline, boolean lteCloudOnline, boolean directStreamOnline,
                                String lanCloudUrl, String lteCloudUrl, String streamEndpoint,
                                String attachedHost, String transportMode, String hdmiMode,
-                               int audioVolumePct, Boolean usbHidPresent, long observedAtMs, boolean browserDesktopSupported, Boolean streamActive) {
+                               int audioVolumePct, Boolean usbHidPresent, long observedAtMs,
+                               boolean browserDesktopSupported, Boolean streamActive,
+                               String usbHost, long usbObservedAtMs, long measurementObservedAtMs,
+                               boolean relayReady) {
             this.lanCloudOnline = lanCloudOnline;
             this.lteCloudOnline = lteCloudOnline;
             this.directStreamOnline = directStreamOnline;
@@ -148,6 +188,10 @@ public final class DevRouterUpdater {
             this.observedAtMs = observedAtMs;
             this.browserDesktopSupported = browserDesktopSupported;
             this.streamActive = streamActive;
+            this.usbHost = usbHost;
+            this.usbObservedAtMs = usbObservedAtMs;
+            this.measurementObservedAtMs = measurementObservedAtMs;
+            this.relayReady = relayReady;
         }
 
         public String recommendedServerUrl(boolean onWifiLan) {
@@ -164,28 +208,38 @@ public final class DevRouterUpdater {
         }
         long stamp = extractJsonLong(json, "observed_at_ms", 0L);
         long now = System.currentTimeMillis();
-        if (stamp < now - 45000 || stamp > now + 5000
+        String state = extractJsonString(json, "state");
+        boolean ready = "relay_ready".equals(state) && Boolean.TRUE.equals(extractJsonBoolean(json, "ok"));
+        if (!KvmReachability.fresh(stamp, now)
                 || !"current".equals(extractJsonString(json, "observation_status"))
-                || !"relay_ready".equals(extractJsonString(json, "state"))
-                || !Boolean.TRUE.equals(extractJsonBoolean(json, "ok"))) {
+                || !(ready || "awaiting_dongle".equals(state))) {
             return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, "");
         }
         String host = extractJsonString(json, "attached_host");
         if (host == null || !host.matches("DEV-(NODE|BRAIN|HEART|NAS)|EXTERNAL-HDMI-TARGET")) host = null;
-        boolean local = host != null && host.equals(extractJsonString(json, "measurement_host"));
-        boolean hdmi = local && Boolean.TRUE.equals(extractJsonBoolean(json, "hdmi_edid_present"));
+        long measured = extractJsonLong(json, "measurement_observed_at_ms", 0L);
+        long usbStamp = extractJsonLong(json, "usb_observed_at_ms", 0L);
+        String usbHost = extractJsonString(json, "usb_host");
+        boolean usbKnown = usbHost != null && usbHost.matches("DEV-(NODE|BRAIN|HEART|NAS)")
+                && KvmReachability.fresh(usbStamp, now);
+        boolean hdmi = host != null && host.equals(extractJsonString(json, "measurement_host"))
+                && KvmReachability.fresh(measured, now)
+                && Boolean.TRUE.equals(extractJsonBoolean(json, "hdmi_edid_present"));
         String tmode = extractJsonString(json, "transport_mode");
         String hmode = hdmi ? extractJsonString(json, "hdmi_mode") : null;
+        if (hmode != null && !hmode.matches("[0-9xX @.,()Hz-]{1,64}")) hmode = null;
         long pct = hdmi && Boolean.TRUE.equals(extractJsonBoolean(json, "audio_default_aurga"))
                 ? extractJsonLong(json, "audio_volume_pct", -1L) : -1L;
         int vol = pct >= 0 && pct <= Integer.MAX_VALUE ? (int) pct : -1;
-        Boolean hid = local ? extractJsonBoolean(json, "usb_hid_present") : null;
+        Boolean hid = usbKnown ? extractJsonBoolean(json, "usb_hid_present") : null;
         boolean desktop = Boolean.TRUE.equals(extractJsonBoolean(json, "browser_desktop_supported"));
         String lanStream = extractJsonString(json, "lan_stream_endpoint");
         String lteStream = extractJsonString(json, "lte_stream_endpoint");
         String chosenStream = (lanStream != null && !lanStream.isEmpty()) ? lanStream : (lteStream != null ? lteStream : "");
         return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, chosenStream,
-                host, tmode, hmode, vol, hid, stamp, desktop, extractJsonBoolean(json, "stream_active"));
+                hdmi ? host : null, tmode, hmode, vol, hid, stamp, desktop,
+                ready ? extractJsonBoolean(json, "stream_active") : null, usbKnown ? usbHost : null,
+                usbKnown ? usbStamp : 0, hdmi ? measured : 0, ready);
     }
 
     public static boolean isValidSha256Hex(String digest) {
@@ -577,6 +631,8 @@ public final class DevRouterUpdater {
                     boolean isLan = !base.startsWith("https://") && !base.contains("100.");
                     conn = (HttpURLConnection) new URL(base + "/api/aurga/status.json").openConnection();
                     conn.setRequestMethod("GET");
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setUseCaches(false);
                     conn.setConnectTimeout(isLan ? 1800 : 4000);
                     conn.setReadTimeout(isLan ? 2500 : 5000);
                     if (conn.getResponseCode() == 200) {
@@ -590,11 +646,9 @@ public final class DevRouterUpdater {
             }
         }
 
-        String dynLanStream = statusBody != null ? extractJsonString(statusBody, "lan_stream_endpoint") : null;
-        String dynLteStream = statusBody != null ? extractJsonString(statusBody, "lte_stream_endpoint") : null;
-        String effLanStream = (dynLanStream != null && !dynLanStream.isEmpty()) ? dynLanStream : lanStreamEndpoint;
-        String effLteStream = (dynLteStream != null && !dynLteStream.isEmpty()) ? dynLteStream : lteStreamEndpoint;
-
+        // A status reply can describe a device, never direct a new connection.
+        String effLanStream = lanStreamEndpoint;
+        String effLteStream = lteStreamEndpoint;
         boolean streamOk = false;
         String activeStream = "";
         if (effLanStream != null && !effLanStream.isEmpty()) {
@@ -626,7 +680,8 @@ public final class DevRouterUpdater {
                     parsed.lanCloudOnline, parsed.lteCloudOnline, parsed.directStreamOnline,
                     lanCloudUrl, lteCloudUrl, !activeStream.isEmpty() ? activeStream : parsed.streamEndpoint,
                     parsed.attachedHost, parsed.transportMode, parsed.hdmiMode, parsed.audioVolumePct, parsed.usbHidPresent,
-                    parsed.observedAtMs, parsed.browserDesktopSupported, parsed.streamActive
+                    parsed.observedAtMs, parsed.browserDesktopSupported, parsed.streamActive,
+                    parsed.usbHost, parsed.usbObservedAtMs, parsed.measurementObservedAtMs, parsed.relayReady
             );
         }
         return new KvmReachability(lanOk, lteOk, streamOk, lanCloudUrl, lteCloudUrl, activeStream);
