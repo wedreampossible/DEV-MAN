@@ -5,7 +5,7 @@ use devman_domain::{PageLimit, ProjectId};
 use devman_storage::SqliteProjectRepository;
 use rusqlite::{Connection, OpenFlags, params};
 use std::{env, fs, path::{Path, PathBuf}, process::Command};
-use std::os::unix::{fs::{PermissionsExt, MetadataExt, symlink}};
+use std::os::unix::{fs::{PermissionsExt, MetadataExt, DirBuilderExt, symlink}};
 
 const ID: &str = "000102030405060708090a0b0c0d0e0f";
 const ID2: &str = "000102030405060708090a0b0c0d0e10";
@@ -14,6 +14,8 @@ const NAME: &str = "Café";
 const TIME: i64 = 123456789;
 const EXPECTED_DIGEST: &str = "3d779b67638e1e719f66a5fe2ad867b64d048007f20708b992fcc9615e8bbcb3";
 const SQL: &str = "CREATE TABLE projects (\n    id BLOB NOT NULL PRIMARY KEY\n        CHECK(length(id) = 16 AND id <> zeroblob(16)),\n    name TEXT NOT NULL\n        CHECK(length(CAST(name AS BLOB)) BETWEEN 1 AND 128),\n    status TEXT NOT NULL CHECK(status = 'planned'),\n    created_utc_us INTEGER NOT NULL CHECK(created_utc_us >= 0),\n    record_sha256 BLOB NOT NULL CHECK(length(record_sha256) = 32)\n) STRICT, WITHOUT ROWID";
+
+mod support;
 
 fn base() -> PathBuf {
     let p = PathBuf::from(env::var_os("DMN_STORAGE_TEST_BASE").expect("dedicated fixture base required"));
@@ -25,7 +27,7 @@ fn base() -> PathBuf {
 fn root(name: &str) -> PathBuf {
     assert!(name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'));
     let p = base().join(name);
-    fs::create_dir(&p).unwrap();
+    fs::DirBuilder::new().mode(0o700).create(&p).unwrap();
     assert_eq!(fs::metadata(&p).unwrap().mode() & 0o7777, 0o700);
     p
 }
@@ -77,59 +79,87 @@ fn raw_schema(root: &Path) {
 }
 
 #[test]
-fn c1_t01_t16_fresh_schema_and_modes() { let r=root("fresh"); child(&r,"fresh"); raw_schema(&r); assert_eq!(count(&r),1); }
+fn c1_t01_t16_fresh_schema_and_modes() {
+    if support::ran_in_child() { return; }
+    let r=root("fresh"); child(&r,"fresh"); raw_schema(&r); assert_eq!(count(&r),1);
+}
 #[test]
-fn c1_t02_t03_create_then_separate_process_restart() { let r=root("restart"); child(&r,"create"); child(&r,"restart"); assert_eq!(count(&r),1); }
+fn c1_t02_t03_create_then_separate_process_restart() {
+    if support::ran_in_child() { return; }
+    let r=root("restart"); child(&r,"create"); child(&r,"restart"); assert_eq!(count(&r),1);
+}
 #[test]
-fn c1_t04_read_order_and_stability() { let r=root("order"); child(&r,"order"); assert_eq!(count(&r),3); }
+fn c1_t04_read_order_and_stability() {
+    if support::ran_in_child() { return; }
+    let r=root("order"); child(&r,"order"); assert_eq!(count(&r),3);
+}
 #[test]
-fn c1_t05_invalid_input_no_rows() { let r=root("invalid"); child(&r,"invalid"); assert_eq!(count(&r),0); }
+fn c1_t05_invalid_input_no_rows() {
+    if support::ran_in_child() { return; }
+    let r=root("invalid"); child(&r,"invalid"); assert_eq!(count(&r),0);
+}
 #[test]
-fn c1_t06_sql_shaped_name_inert() { let r=root("injection"); child(&r,"injection"); raw_schema(&r); assert_eq!(count(&r),1); }
+fn c1_t06_sql_shaped_name_inert() {
+    if support::ran_in_child() { return; }
+    let r=root("injection"); child(&r,"injection"); raw_schema(&r); assert_eq!(count(&r),1);
+}
 #[test]
-fn c1_t07_idempotent_and_conflict_after_restart() { let r=root("idempotent"); child(&r,"create"); child(&r,"replay"); assert_eq!(count(&r),1); }
+fn c1_t07_idempotent_and_conflict_after_restart() {
+    if support::ran_in_child() { return; }
+    let r=root("idempotent"); child(&r,"create"); child(&r,"replay"); assert_eq!(count(&r),1);
+}
 #[test]
-fn c1_t10_separate_process_lock_busy() { let r=root("ownership"); child(&r,"hold"); child(&r,"restart"); }
+fn c1_t10_separate_process_lock_busy() {
+    if support::ran_in_child() { return; }
+    let r=root("ownership"); child(&r,"hold"); child(&r,"restart");
+}
 #[test]
 fn c1_t11_corrupt_existing_bytes_preserved() {
-    let r=root("corrupt"); fs::create_dir(app(&r)).unwrap(); fs::write(db(&r), b"not SQLite").unwrap();
+    if support::ran_in_child() { return; }
+    let r=root("corrupt"); fs::DirBuilder::new().mode(0o700).create(app(&r)).unwrap(); support::write_private(db(&r), b"not SQLite");
     child(&r,"reject_open"); assert_eq!(fs::read(db(&r)).unwrap(), b"not SQLite");
 }
 #[test]
 fn c1_t11_empty_existing_database_not_initialized() {
-    let r=root("empty"); fs::create_dir(app(&r)).unwrap(); fs::write(db(&r), b"").unwrap();
+    if support::ran_in_child() { return; }
+    let r=root("empty"); fs::DirBuilder::new().mode(0o700).create(app(&r)).unwrap(); support::write_private(db(&r), b"");
     child(&r,"reject_open"); assert_eq!(fs::metadata(db(&r)).unwrap().len(),0);
 }
 #[test]
 fn c1_t11_wrong_version_and_schema_preserved() {
+    if support::ran_in_child() { return; }
     for (fixture, version, marker, schema) in [("wrong_version",2,1145916977,SQL),("wrong_marker",1,1,SQL),("wrong_schema",1,1145916977,"CREATE TABLE projects(id INTEGER PRIMARY KEY)")] {
-        let r=root(fixture); fs::create_dir(app(&r)).unwrap(); fs::write(db(&r),b"").unwrap();
+        let r=root(fixture); fs::DirBuilder::new().mode(0o700).create(app(&r)).unwrap(); support::write_private(db(&r), b"");
         { let c=Connection::open(db(&r)).unwrap(); c.execute_batch(schema).unwrap(); c.pragma_update(None,"user_version",version).unwrap(); c.pragma_update(None,"application_id",marker).unwrap(); }
         let before=fs::read(db(&r)).unwrap(); child(&r,"reject_open"); assert_eq!(fs::read(db(&r)).unwrap(),before);
     }
 }
 #[test]
 fn c1_t11_tampered_digest_get_list_fail_closed() {
+    if support::ran_in_child() { return; }
     let r=root("tamper"); child(&r,"create");
     { let c=Connection::open(db(&r)).unwrap(); c.execute("UPDATE projects SET record_sha256=zeroblob(32)",[]).unwrap(); }
     child(&r,"tamper"); assert_eq!(count(&r),1);
 }
 #[test]
 fn c1_t13_t16_symlink_app_and_permissive_app() {
-    let r=root("symlink_app"); let outside=root("outside_app"); fs::write(outside.join("sentinel"),b"unchanged").unwrap();
+    if support::ran_in_child() { return; }
+    let r=root("symlink_app"); let outside=root("outside_app"); support::write_private(outside.join("sentinel"),b"unchanged");
     symlink(&outside,app(&r)).unwrap(); child(&r,"unsafe"); assert_eq!(fs::read(outside.join("sentinel")).unwrap(),b"unchanged"); assert_eq!(fs::read_dir(&outside).unwrap().count(),1);
-    let r=root("permissive_app"); fs::create_dir(app(&r)).unwrap(); fs::set_permissions(app(&r),fs::Permissions::from_mode(0o755)).unwrap(); child(&r,"unsafe"); mode(&app(&r),0o755); assert!(!db(&r).exists());
+    let r=root("permissive_app"); fs::DirBuilder::new().mode(0o700).create(app(&r)).unwrap(); fs::set_permissions(app(&r),fs::Permissions::from_mode(0o755)).unwrap(); child(&r,"unsafe"); mode(&app(&r),0o755); assert!(!db(&r).exists());
 }
 #[test]
 fn c1_t13_symlink_hardlink_and_nonregular_db() {
+    if support::ran_in_child() { return; }
     for (fixture, kind) in [("symlink_db",0),("hardlink_db",1),("directory_db",2),("symlink_sidecar",3),("symlink_lock",4)] {
-        let r=root(fixture); let outside=root(&format!("{fixture}_outside")); let sentinel=outside.join("sentinel"); fs::write(&sentinel,b"unchanged").unwrap(); fs::create_dir(app(&r)).unwrap();
+        let r=root(fixture); let outside=root(&format!("{fixture}_outside")); let sentinel=outside.join("sentinel"); support::write_private(&sentinel,b"unchanged"); fs::DirBuilder::new().mode(0o700).create(app(&r)).unwrap();
         match kind {0=>symlink(&sentinel,db(&r)).unwrap(),1=>fs::hard_link(&sentinel,db(&r)).unwrap(),2=>fs::create_dir(db(&r)).unwrap(),3=>symlink(&sentinel,app(&r).join("projects.sqlite3-wal")).unwrap(),4=>symlink(&sentinel,app(&r).join("projects.lock")).unwrap(),_=>unreachable!()}
         child(&r,"unsafe"); assert_eq!(fs::read(&sentinel).unwrap(),b"unchanged");
     }
 }
 #[test]
 fn c1_t15_strict_noncoercible_value_and_runtime_version() {
+    if support::ran_in_child() { return; }
     let r=root("strict"); child(&r,"create");
     let c=Connection::open(db(&r)).unwrap();
     let version:String=c.query_row("SELECT sqlite_version()",[],|r|r.get(0)).unwrap(); assert_eq!(version,"3.54.1");

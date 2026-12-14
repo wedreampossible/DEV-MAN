@@ -97,14 +97,14 @@ export const FLEET_HOSTS: FleetHostProfile[] = [
 export const FLEET_TOOLS: FleetToolEntry[] = [
   {
     id: 'aurga-kvm-update-hub',
-    name: 'DEV-CAPTURE Studio and DEV-ROUTER updates',
+    name: 'DEV-CAST Studio and DEV-ROUTER updates',
     category: 'HDMI capture and recovery',
     summary: 'Inspect USB interfaces and verify private backups in Studio. Check the target picture and controls in AURGA Viewer.',
     safetyNote: 'Keep device images in the private vault. Relay readiness alone cannot confirm a picture.',
     defaultStatus: 'DONE',
-    detectKey: 'devcapture_studio',
-    launchKey: 'devcapture_studio',
-    launchLabel: 'Open DEV-CAPTURE Studio',
+    detectKey: 'devcast_studio',
+    launchKey: 'devcast_studio',
+    launchLabel: 'Open DEV-CAST Studio',
     folderKey: 'aurga_hardware_lab',
     folderLabel: 'Open AURGA Hardware Lab',
     details: [

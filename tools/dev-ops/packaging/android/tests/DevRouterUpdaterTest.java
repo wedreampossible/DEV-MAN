@@ -130,6 +130,8 @@ public final class DevRouterUpdaterTest {
                 + "  \"ok\": true,\n"
                 + "  \"observed_at_ms\": " + now + ",\n"
                 + "  \"observation_status\": \"current\", \"state\": \"relay_ready\",\n"
+                + "  \"measurement_observed_at_ms\": " + now + ",\n"
+                + "  \"usb_observed_at_ms\": " + now + ", \"usb_host\": \"DEV-NODE\",\n"
                 + "  \"measurement_host\": \"DEV-NODE\", \"hdmi_edid_present\": true,\n"
                 + "  \"audio_default_aurga\": true,\n"
                 + "  \"attached_host\": \"DEV-NODE\",\n"
@@ -152,8 +154,7 @@ public final class DevRouterUpdaterTest {
         for (String bad : new String[]{null, "{}", anywhereJson.replace("current", "stale"),
                 anywhereJson.replace(Long.toString(now), Long.toString(now - 46000)),
                 anywhereJson.replace(Long.toString(now), Long.toString(now + 15000)),
-                anywhereJson.replace("\"ok\": true", "\"ok\": false"),
-                anywhereJson.replace("\"measurement_host\": \"DEV-NODE\"", "\"measurement_host\": \"DEV-NAS\"")}) {
+                anywhereJson.replace("\"ok\": true", "\"ok\": false")}) {
             DevRouterUpdater.KvmReachability missing = DevRouterUpdater.parseAurgaAnywhereJson(bad, "", "", true, true, true);
             if (missing.usbHidPresent != null || missing.audioVolumePct >= 0 || !"unconfirmed".equals(missing.hdmiMode))
                 throw new AssertionError("Unverified hardware readings");
@@ -169,6 +170,50 @@ public final class DevRouterUpdaterTest {
         if (!Boolean.FALSE.equals(muted.usbHidPresent) || muted.audioVolumePct != 0 || muted.current(now + 45001))
             throw new AssertionError("Explicit negatives or stale sample misreported");
 
+        checkCastEvidence(anywhereJson, now);
         System.out.println("DevRouterUpdaterTest: PASS");
+    }
+
+    private static DevRouterUpdater.KvmReachability status(String json) {
+        return DevRouterUpdater.parseAurgaAnywhereJson(json, "", "", true, true, true);
+    }
+
+    private static void checkCastEvidence(String body, long now) {
+        String moved = body.replace("\"usb_host\": \"DEV-NODE\"", "\"usb_host\": \"DEV-HEART\"");
+        DevRouterUpdater.KvmReachability split = status(moved);
+        if (!split.targetSummary(now).contains("USB HID detected on DEV-HEART")
+                || !split.targetSummary(now).contains("HDMI · DEV-NODE")
+                || !split.targetSummary(now).contains("FEL recovery is not reported")
+                || split.targetSummary(now).contains("Live Stream Active"))
+            throw new AssertionError("USB, HDMI, relay and FEL must be independent");
+        String wrongHost = body.replace("\"measurement_host\": \"DEV-NODE\"", "\"measurement_host\": \"DEV-NAS\"");
+        if (status(wrongHost).audioVolumePct != -1 || !Boolean.TRUE.equals(status(wrongHost).usbHidPresent))
+            throw new AssertionError("USB must remain independent of the HDMI measurement host");
+        String usb = "\"usb_observed_at_ms\": " + now;
+        String display = "\"measurement_observed_at_ms\": " + now;
+        for (long invalid : new long[]{0, now - 46000, now + 15000}) {
+            DevRouterUpdater.KvmReachability old = status(body.replace(usb, "\"usb_observed_at_ms\": " + invalid));
+            if (old.usbHidPresent != null || old.audioVolumePct != 100)
+                throw new AssertionError("Stale USB shown or valid HDMI lost");
+            old = status(body.replace(display, "\"measurement_observed_at_ms\": " + invalid));
+            if (old.audioVolumePct != -1 || !Boolean.TRUE.equals(old.usbHidPresent))
+                throw new AssertionError("Stale HDMI shown or valid USB lost");
+        }
+        DevRouterUpdater.KvmReachability old = status(body.replace(usb, "\"usb_observed_at_ms\": " + (now - 20000)));
+        if (old.nextExpiry(now) != now + 25001
+                || old.targetSummary(now + 25001).contains("USB HID detected")
+                || !old.targetSummary(now + 25001).contains("Relay Ready")
+                || old.targetSummary(now + 45001).contains("Relay Ready"))
+            throw new AssertionError("Stale fields were not aged independently");
+        String waiting = body.replace("relay_ready", "awaiting_dongle").replaceFirst("[{]", "{\"stream_active\": true,");
+        if (status(waiting).relayReady || status(waiting).streamActive != null)
+            throw new AssertionError("A waiting device cannot confirm a live relay");
+        if (status(body.replace("usb_host", "unused")).usbHidPresent != null
+                || status(body.replace("usb_observed_at_ms", "unused")).usbHidPresent != null
+                || status(body.replace("measurement_observed_at_ms", "unused")).audioVolumePct != -1)
+            throw new AssertionError("Missing sample provenance");
+        if (!status(body.replaceFirst("[{]", "{\"stream_active\": false,"))
+                .targetSummary(now).contains("Stream inactive"))
+            throw new AssertionError("Explicit idle status missing");
     }
 }

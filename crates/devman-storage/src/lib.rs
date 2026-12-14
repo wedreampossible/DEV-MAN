@@ -292,6 +292,10 @@ impl ProjectRepository for SqliteProjectRepository {
 }
 
 
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
 // Test-only fault fixtures. No production fault switches or public test hooks.
 #[cfg(test)]
 mod transaction_fixtures {
@@ -325,6 +329,7 @@ mod transaction_fixtures {
     }
     #[test]
     fn c1_t08_real_mid_transaction_constraint() {
+        if support::ran_in_child() { return; }
         let mut repo=open(); let p=request();
         // TEMP schema only, not a production schema change. The trigger adds a
         // real CHECK-violating row after the main INSERT has been attempted.
@@ -342,6 +347,7 @@ mod transaction_fixtures {
     }
     #[test]
     fn c1_t09a_real_deferred_fk_commit_failure() {
+        if support::ran_in_child() { return; }
         let mut repo=open(); let p=request();
         repo.connection.execute_batch("CREATE TEMP TABLE fk_parent(id INTEGER PRIMARY KEY) STRICT;
           CREATE TEMP TABLE fk_child(parent_id INTEGER REFERENCES fk_parent(id) DEFERRABLE INITIALLY DEFERRED) STRICT;
@@ -366,6 +372,7 @@ mod transaction_fixtures {
     }
     #[test]
     fn c1_t15_effective_production_configuration() {
+        if support::ran_in_child() { return; }
         let repo=open(); let c=&repo.connection;
         assert_eq!(integer(c,"PRAGMA foreign_keys").unwrap(),1);
         assert_eq!(text(c,"PRAGMA journal_mode").unwrap(),"wal");
@@ -463,8 +470,16 @@ mod crash_fixtures {
         println!("{stdout}\n{stderr}"); assert!(output.status.success());
         assert!(stdout.contains(&format!("DMN_RESTART_VERIFIED:{readmode}:{identity_text}")));
     }
-    #[test] fn c1_t09b_kill_before_commit(){kill_at("before");}
-    #[test] fn c1_t09c_kill_after_commit(){kill_at("after");}
+    #[test]
+    fn c1_t09b_kill_before_commit() {
+        if support::ran_in_child() { return; }
+        kill_at("before");
+    }
+    #[test]
+    fn c1_t09c_kill_after_commit() {
+        if support::ran_in_child() { return; }
+        kill_at("after");
+    }
     // Explicitly test-only adapter discards observation of a real successful
     // COMMIT. This is not a claim of an indeterminate SQLite engine failure.
     struct LostObservation {repo:SqliteProjectRepository,calls:usize}
@@ -480,6 +495,7 @@ mod crash_fixtures {
         fn list(&mut self,after:Option<ProjectId>,limit:PageLimit)->Result<Vec<Project>>{self.repo.list(after,limit)}
     }
     #[test] fn c1_t09d_lost_commit_observation(){
+        if support::ran_in_child() { return; }
         assert!(!root().join("devman").exists()); let p=request();
         let repo=SqliteProjectRepository::open().unwrap(); let identity=repo.db_identity;
         let mut catalog=Catalog::new(LostObservation{repo,calls:0});
@@ -513,6 +529,7 @@ mod remaining_fixtures {
     }
     #[test]
     fn c1_t10_concurrent_callers() {
+        if support::ran_in_child() { return; }
         let r=root(); assert!(!r.join("devman").exists());
         let catalog=Arc::new(Mutex::new(Catalog::new(SqliteProjectRepository::open().unwrap())));
         let barrier=Arc::new(Barrier::new(9));
@@ -546,7 +563,8 @@ mod remaining_fixtures {
     }
     #[test]
     fn c1_t11_failed_fresh_schema_transaction() {
-        let r=root(); let app=r.join("devman"); fs::create_dir(&app).unwrap();
+        if support::ran_in_child() { return; }
+        let r=root(); let app=r.join("devman"); DirBuilder::new().mode(0o700).create(&app).unwrap();
         let db=app.join(DB); drop(OpenOptions::new().write(true).create_new(true).mode(0o600).open(&db).unwrap());
         { let c=Connection::open(&db).unwrap(); safe_connection(&c).unwrap(); configure_writer(&c).unwrap(); }
         let initial=fs::read(&db).unwrap();
@@ -573,6 +591,7 @@ mod remaining_fixtures {
     }
     #[test]
     fn c1_t13_remaining_unsafe_paths() {
+        if support::ran_in_child() { return; }
         let case=env::var("DMN_REMAINING_CASE").unwrap();
         if case=="root_symlink" {
             let alias=PathBuf::from(env::var_os("XDG_DATA_HOME").unwrap());
@@ -589,7 +608,7 @@ mod remaining_fixtures {
         }
         let r=root();
         let app=r.join("devman"); let outside=r.join("outside");
-        fs::write(&outside,b"outside sentinel").unwrap();
+        support::write_private(&outside,b"outside sentinel");
         let before=fs::read(&outside).unwrap();
         match case.as_str() {
             "ancestor"=>{
@@ -599,7 +618,7 @@ mod remaining_fixtures {
                 assert!(matches!(result,Err(E::UnsafePath))); assert!(!app.exists());
             },
             "lock_collision"|"lock_symlink"|"lock_hardlink"=>{
-                fs::create_dir(&app).unwrap(); let path=app.join(LOCK);
+                DirBuilder::new().mode(0o700).create(&app).unwrap(); let path=app.join(LOCK);
                 match case.as_str(){"lock_collision"=>fs::create_dir(&path).unwrap(),"lock_symlink"=>symlink(&outside,&path).unwrap(),_=>fs::hard_link(&outside,&path).unwrap()};
                 let m=fs::symlink_metadata(&path).unwrap();
                 assert!(matches!(SqliteProjectRepository::open(),Err(E::UnsafePath)));

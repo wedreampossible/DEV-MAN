@@ -9,8 +9,14 @@ directories. If neither location is safe, it fails with an explanation.
 
 Use `--json` for a single JSON summary on stdout (test output goes to stderr).
 The runner includes the separate-process, crash, concurrency, and unsafe-path
-fixtures. Since those tests require individual fresh XDG roots, use the runner
-rather than a bare `cargo test --workspace` for the storage suite.
+fixtures, plus frontend unit tests.
+
+For the Rust workspace alone, run `cargo test --locked --offline --workspace`
+as a non-root user. Leave the runner's `DMN_*` fixture variables unset. Storage
+tests launch isolated children with fresh private XDG roots under a trusted
+`target`, using the same private runtime fallback when needed. All nine
+unsafe-path cases run in separate children. Never point a test at a user
+database or relax permissions on a shared directory to make a fixture pass.
 
 Run launcher and fixture-selection checks with
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -p 'test_*.py'`.

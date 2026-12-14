@@ -391,13 +391,13 @@
     <article class="fleet-card aurga-featured-card">
       <div class="card-top">
         <div>
-          <span class="cat-tag">DEV-CAPTURE and device updates</span>
-          <h2>DEV-CAPTURE Physical HDMI Target</h2>
+          <span class="cat-tag">DEV-CAST and device updates</span>
+          <h2>DEV-CAST Universal HDMI KVM &amp; Multi-Viewer Broadcast Hub</h2>
         </div>
-        <span class="status-badge badge-progress">{targetLabel}</span>
+        <span class="status-badge badge-progress">Plugged into {targetLabel}</span>
       </div>
       <p class="desc">
-        Confirm the picture and controls in AURGA Viewer. The browser desktop only controls DEV-NODE.
+        Open the viewer to check the physical HDMI feed. The browser desktop controls DEV-NODE only.
         {#if target?.observed_at_ms}
           Last observed {new Date(target.observed_at_ms).toLocaleString()}.
         {/if}
@@ -410,10 +410,10 @@
           Private Cloud (:18480/:8448): {aurgaHub.cloud_online ? `ONLINE (${aurgaHub.cloud_users ?? 0} users · ${aurgaHub.cloud_devices ?? 0} bound)` : 'STANDBY'}
         </span>
         <span class={`status-badge ${current ? 'badge-done' : 'badge-progress'}`}>
-          {current ? 'Relay Ready' : 'Relay unconfirmed'}
+          {current ? 'RELAY READY' : 'Relay unconfirmed'}
         </span>
         <span class={`status-badge ${current?.stream_active === true ? 'badge-done' : 'badge-pending'}`}>
-          {current?.stream_active === true ? 'Live Stream Active' : current?.stream_active === false ? 'Stream inactive' : 'Stream unconfirmed'}
+          {current?.stream_active === true ? 'STREAMING LIVE' : current?.stream_active === false ? 'Stream inactive' : 'Stream unconfirmed'}
         </span>
         <span class={`status-badge ${aurgaHub.update_hub_online ? 'badge-done' : 'badge-pending'}`}>
           DEV-ROUTER Update Hub (:18488/:8488): {aurgaHub.update_hub_online ? `ONLINE (${aurgaHub.release_count ?? 0} SHA-256 artifacts)` : 'STANDBY'}
@@ -444,9 +444,14 @@
         >
           Open AURGA Hardware Lab
         </button>
-        <button type="button" class="secondary-btn" disabled={detected.devcapture_studio !== true} onclick={() => launchApp('devcapture_studio')}>
-          Open DEV-CAPTURE Studio
+        <button type="button" class="secondary-btn" disabled={detected.devcast_studio !== true} onclick={() => launchApp('devcast_studio')}>
+          Open DEV-CAST Studio &amp; Viewer
         </button>
+        {#each [['devcast_wifi', 'Scan / Switch Wi-Fi'], ['devcast_hardware', 'Video & audio settings'], ['devcast_record', 'Record to DEV-NAS…']] as entry}
+          <button type="button" class="secondary-btn" disabled={detected.devcast_studio !== true} onclick={() => launchApp(entry[0])}>
+            {entry[1]}
+          </button>
+        {/each}
         <button type="button" class="secondary-btn" disabled={current?.browser_desktop_supported !== true} onclick={() => launchApp('browser_remote_kvm')}>
           DEV-NODE Local Desktop{current?.browser_desktop_supported ? '' : ' unavailable'}
         </button>

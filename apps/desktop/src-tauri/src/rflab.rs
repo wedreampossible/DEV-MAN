@@ -1839,7 +1839,7 @@ fn collect_fleet_registry_local() -> Value {
         "aurga_viewer": has_home_exec(".local/bin/launch-aurga-viewer")
             || is_executable_file(Path::new("/usr/bin/aurgav"))
             || is_executable_file(Path::new("/usr/share/aurgav/aurgav")),
-        "devcapture_studio": has_home_exec(".local/bin/devcapture"),
+        "devcast_studio": has_home_exec(".local/bin/devcast"),
         "aurga_lab": has_home_exec(".local/bin/devman-aurga-lab"),
     });
 
@@ -2134,13 +2134,19 @@ fn launch_allowlisted_fleet_app(key: &str, bridge_port: u16) -> Result<String, S
             let (_, _, _, url) = parse_private_fleet_http_endpoint(raw, DEFAULT_UPDATE_HUB_PORT, "DEV-ROUTER Update Hub")?;
             open_url_with_gio(&url, "DEV-ROUTER Self-Update & Release Hub")
         }
-        "devcapture_studio" => {
-            let studio = home.join(".local/bin/devcapture");
+        "devcast_studio" | "devcast_wifi" | "devcast_hardware" | "devcast_record" => {
+            let studio = home.join(".local/bin/devcast");
             if !is_executable_file(&studio) {
-                return Err("DEV-CAPTURE Studio is unavailable on this workstation.".into());
+                return Err("DEV-CAST Studio is unavailable on this workstation.".into());
             }
-            spawn_detached(&studio, &["gui"], &[])?;
-            Ok("Opened DEV-CAPTURE Studio.".into())
+            let tab = match key {
+                "devcast_wifi" => "wifi",
+                "devcast_hardware" => "hardware",
+                "devcast_record" => "record",
+                _ => "stage",
+            };
+            spawn_detached(&studio, &["gui", "--tab", tab], &[])?;
+            Ok("Opened DEV-CAST Studio.".into())
         }
         "aurga_hardware_lab" => {
             let lab_bin = home.join(".local/bin/devman-aurga-lab");
@@ -2306,18 +2312,26 @@ fn aurga_report(data: &Value, now_ms: u64) -> Value {
     } else {
         "unavailable"
     };
+    let valid = |key: &str| {
+        let value = data.get(key);
+        value.is_none() || value.and_then(Value::as_u64).is_some_and(|t| {
+            t <= now_ms.saturating_add(5_000) && now_ms <= t.saturating_add(45_000)
+        })
+    };
     let host = data["attached_host"].as_str().filter(|name| {
-        state == "detected" && matches!(*name, "DEV-NODE" | "DEV-BRAIN" | "DEV-HEART" | "DEV-NAS" | "EXTERNAL-HDMI-TARGET")
+        state == "detected" && valid("measurement_observed_at_ms") && matches!(*name, "DEV-NODE" | "DEV-BRAIN" | "DEV-HEART" | "DEV-NAS" | "EXTERNAL-HDMI-TARGET")
     });
     let matched = host.is_some() && host == data["measurement_host"].as_str();
     let hdmi = matched && data["hdmi_edid_present"] == true;
+    let usb = matched && valid("usb_observed_at_ms") &&
+        (data.get("usb_host").is_none() || data["usb_host"].as_str() == host);
     json!({
         "observation": state,
         "observed_at_ms": stamp,
         "attached_host": host,
         "hdmi_mode": data["hdmi_mode"].as_str().filter(|_| hdmi),
         "audio_volume_pct": data["audio_volume_pct"].as_u64().filter(|_| hdmi && data["audio_default_aurga"] == true),
-        "usb_hid_present": data["usb_hid_present"].as_bool().filter(|_| matched),
+        "usb_hid_present": data["usb_hid_present"].as_bool().filter(|_| usb),
         "browser_desktop_supported": state == "detected" && data["browser_desktop_supported"] == true,
         "stream_active": data["stream_active"].as_bool().filter(|_| state == "detected"),
     })
@@ -2838,6 +2852,14 @@ mod tests {
         assert!(aurga_report(&input, 145_001)["stream_active"].is_null());
         assert_eq!(aurga_report(&input, 145_001)["browser_desktop_supported"], false);
         assert_eq!(aurga_report(&input, 94_999)["observation"], "stale");
+        input["usb_observed_at_ms"] = json!(1);
+        assert!(aurga_report(&input, 100_100)["usb_hid_present"].is_null());
+        input["usb_observed_at_ms"] = json!(100_000);
+        input["usb_host"] = json!("DEV-BRAIN");
+        assert!(aurga_report(&input, 100_100)["usb_hid_present"].is_null());
+        input["measurement_observed_at_ms"] = json!(1);
+        assert!(aurga_report(&input, 100_100)["attached_host"].is_null());
+        input["measurement_observed_at_ms"] = json!(100_000);
         input["attached_host"] = json!("DEV-HEART");
         assert!(aurga_report(&input, 100_100)["hdmi_mode"].is_null());
         input["state"] = json!("awaiting_dongle");
