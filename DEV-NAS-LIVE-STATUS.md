@@ -9,8 +9,8 @@
 - OnePlus 7 Pro 🟢 ONLINE
 
 Services 12/12
-Vault free 863.328 GiB
-NVMe buffer free 178.390 GiB
+Vault free 863.327 GiB
+NVMe buffer free 166.620 GiB
 Active downloads 0 at 0.00 MB/s
 Reboot needed No
 
@@ -136,5 +136,150 @@ Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 file
 
 DEV-NAS ONLINE · Services 12/12
 Vault free 863.328 GiB · NVMe buffer free 178.400 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 178.390 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 11/12
+Vault free 863.328 GiB · NVMe buffer free 178.510 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 11/12
+Vault free 863.328 GiB · NVMe buffer free 178.510 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 11/12
+Vault free 863.328 GiB · NVMe buffer free 178.510 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 178.390 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 178.510 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 178.390 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 178.390 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.350 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.328 GiB · NVMe buffer free 169.030 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.260 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS STANDBY · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.250 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.250 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.240 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.240 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.220 GiB
+Active downloads 0 at 0.00 MB/s · Reboot needed No
+Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
+
+DEV-NAS ONLINE · Services 12/12
+Vault free 863.327 GiB · NVMe buffer free 167.210 GiB
 Active downloads 0 at 0.00 MB/s · Reboot needed No
 Photos 0 files, 0.000 GiB | Videos (Recorded) 0 files, 0.000 GiB | Movies 0 files, 0.000 GiB | Shows 0 files, 0.000 GiB | Downloads 2 files, 0.000 GiB
