@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
     private TextView lblAurgaLteState;
     private TextView lblAurgaStreamState;
     private TextView lblAurgaTransport;
+    private Button btnBrowserKvm;
     private TextView lblDevRouterUpdateStatus;
     private DevRouterUpdater.KvmReachability lastKvmReachability;
     private File pendingVerifiedUpdateApk;
@@ -1209,7 +1210,7 @@ public class MainActivity extends Activity {
 
         // Card 1: AURGA Anywhere KVM (Plug-Anywhere Roaming · Ethernet / Wi-Fi / 5G-LTE)
         LinearLayout kvmCard = makePanel();
-        kvmCard.addView(makeText("AURGA Anywhere KVM (Plug-Anywhere · Wi-Fi & 5G/LTE)", 13f, Color.rgb(125, 243, 218), true));
+        kvmCard.addView(makeText("DEV-CAPTURE Physical HDMI Target", 13f, Color.rgb(125, 243, 218), true));
         lblAurgaTransport = makeText("Locating physical AURGA unit & probing LAN / 5G-LTE Tailscale paths...", 10.5f, Color.rgb(175, 198, 224), true);
         kvmCard.addView(lblAurgaTransport);
 
@@ -1220,11 +1221,11 @@ public class MainActivity extends Activity {
         lblAurgaLanState = (TextView) badgeAurgaLanBox.getChildAt(1);
         badgeRow.addView(badgeAurgaLanBox, weight1());
 
-        badgeAurgaLteBox = makeBadgePill("5G / LTE Cloud", "CHECKING...");
+        badgeAurgaLteBox = makeBadgePill("VPN cloud", "CHECKING...");
         lblAurgaLteState = (TextView) badgeAurgaLteBox.getChildAt(1);
         badgeRow.addView(badgeAurgaLteBox, weight1());
 
-        badgeAurgaStreamBox = makeBadgePill("Direct KVM :36459", "CHECKING...");
+        badgeAurgaStreamBox = makeBadgePill("Relay TCP", "CHECKING...");
         lblAurgaStreamState = (TextView) badgeAurgaStreamBox.getChildAt(1);
         badgeRow.addView(badgeAurgaStreamBox, weight1());
         kvmCard.addView(badgeRow);
@@ -1249,14 +1250,15 @@ public class MainActivity extends Activity {
         aurgaLteRow.addView(entryAurgaLteUrl, weight1());
         kvmCard.addView(aurgaLteRow);
 
-        Button btnOpenAurga = makeButton("🚀 Launch AURGA Viewer (Copy LAN/LTE URL)", true);
+        Button btnOpenAurga = makeButton("🚀 Launch AURGA Viewer (copy server URL)", true);
         btnOpenAurga.setOnClickListener(v -> openAurgaViewerWithActiveServerUrl());
         LinearLayout.LayoutParams fullBtnLp1 = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         fullBtnLp1.setMargins(dp(3), dp(4), dp(3), dp(2));
         kvmCard.addView(btnOpenAurga, fullBtnLp1);
 
         LinearLayout kvmActRow = new LinearLayout(this);
-        Button btnBrowserKvm = makeButton("🖐 Touch Browser KVM", false);
+        btnBrowserKvm = makeButton("DEV-NODE Local Desktop", false);
+        btnBrowserKvm.setEnabled(false);
         btnBrowserKvm.setOnClickListener(v -> openBrowserRemoteKvm());
         kvmActRow.addView(btnBrowserKvm, weight1());
 
@@ -1412,16 +1414,16 @@ public class MainActivity extends Activity {
             }
             return pi.versionCode;
         } catch (Exception e) {
-            return 252;
+            return 253;
         }
     }
 
     private String installedVersionName() {
         try {
             PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return pi.versionName != null ? pi.versionName : "2.5.2";
+            return pi.versionName != null ? pi.versionName : "2.5.3";
         } catch (Exception e) {
-            return "2.5.2";
+            return "2.5.3";
         }
     }
 
@@ -1451,15 +1453,10 @@ public class MainActivity extends Activity {
 
             ui.post(() -> {
                 lastKvmReachability = kvm;
-                if (lblAurgaTransport != null) {
-                    String pathTxt = onWifi ? "WI-FI / LAN" : "5G / LTE TAILSCALE";
-                    String hidTxt = kvm.usbHidPresent ? "4-Ch USB HID OK" : "HDMI Only";
-                    lblAurgaTransport.setText("PLUGGED INTO: " + kvm.attachedHost + " · " + kvm.hdmiMode
-                            + " · 48kHz Audio " + kvm.audioVolumePct + "% · " + hidTxt + " (" + pathTxt + ")");
-                }
-                styleBadgePill(badgeAurgaLanBox, lblAurgaLanState, kvm.lanCloudOnline, kvm.lanCloudOnline ? "ONLINE (:18480)" : "OFFLINE");
-                styleBadgePill(badgeAurgaLteBox, lblAurgaLteState, kvm.lteCloudOnline, kvm.lteCloudOnline ? "ONLINE (:8448)" : "STANDBY");
-                styleBadgePill(badgeAurgaStreamBox, lblAurgaStreamState, kvm.directStreamOnline, kvm.directStreamOnline ? "READY (:36459)" : "RELAY ARMED");
+                showAurgaTarget(kvm);
+                styleBadgePill(badgeAurgaLanBox, lblAurgaLanState, kvm.lanCloudOnline, kvm.lanCloudOnline ? "REACHABLE" : "UNCONFIRMED");
+                styleBadgePill(badgeAurgaLteBox, lblAurgaLteState, kvm.lteCloudOnline, kvm.lteCloudOnline ? "REACHABLE" : "UNCONFIRMED");
+                styleBadgePill(badgeAurgaStreamBox, lblAurgaStreamState, kvm.directStreamOnline, kvm.directStreamOnline ? "REACHABLE" : "UNCONFIRMED");
 
                 if (lblDevRouterUpdateStatus != null) {
                     if (probe.ok && probe.release != null) {
@@ -1477,7 +1474,7 @@ public class MainActivity extends Activity {
                             setConsole("# AURGA Private KVM & DEV-ROUTER Self-Update Hub\n"
                                     + "• LAN Cloud (" + aurgaLan + "): " + (kvm.lanCloudOnline ? "ONLINE" : "OFFLINE") + "\n"
                                     + "• 5G/LTE Cloud (" + aurgaLte + "): " + (kvm.lteCloudOnline ? "ONLINE" : "STANDBY") + "\n"
-                                    + "• Direct KVM Stream (:36459): " + (kvm.directStreamOnline ? "READY" : "RELAY ARMED") + "\n\n"
+                                    + "• Relay TCP (:36459): " + (kvm.directStreamOnline ? "REACHABLE" : "UNCONFIRMED") + "\n\n"
                                     + txt);
                             setActivity("DEV-ROUTER Hub verified over " + probe.activePathLabel + ".");
                         }
@@ -1493,33 +1490,47 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void showAurgaTarget(DevRouterUpdater.KvmReachability kvm) {
+        if (kvm != lastKvmReachability || lblAurgaTransport == null) return;
+        long now = System.currentTimeMillis();
+        boolean fresh = kvm.current(now);
+        if (btnBrowserKvm != null) btnBrowserKvm.setEnabled(fresh && kvm.browserDesktopSupported);
+        if (!fresh) {
+            lblAurgaTransport.setText("Target unconfirmed. Refresh the locator and check the picture in Viewer.");
+            return;
+        }
+        String usb = kvm.usbHidPresent == null ? "unconfirmed" : kvm.usbHidPresent ? "detected" : "absent";
+        String volume = kvm.audioVolumePct < 0 ? "unconfirmed" : kvm.audioVolumePct + "%";
+        String stream = kvm.streamActive == null ? "Stream unconfirmed"
+                : kvm.streamActive ? "Live Stream Active" : "Stream inactive";
+        lblAurgaTransport.setText("Relay Ready · " + stream + " · " + kvm.attachedHost + " · HDMI " + kvm.hdmiMode
+                + " · Output volume " + volume + " · USB " + usb
+                + "\nCheck the live picture and controls in Viewer.");
+        ui.postDelayed(() -> showAurgaTarget(kvm), kvm.observedAtMs + 45001 - now);
+    }
+
     private void openAurgaViewerWithActiveServerUrl() {
         boolean onWifi = isOnWifiLanTransport();
-        String chosenUrl;
-        String streamEp = "";
-        if (lastKvmReachability != null) {
-            chosenUrl = lastKvmReachability.recommendedServerUrl(onWifi);
-            streamEp = lastKvmReachability.streamEndpoint != null ? lastKvmReachability.streamEndpoint : "";
-        } else {
-            chosenUrl = onWifi ? getAurgaLanUrl() : getAurgaLteUrl();
-        }
-        String clipPayload = !streamEp.isEmpty() ? EndpointSettings.extractHost(streamEp) : chosenUrl;
+        String chosenUrl = lastKvmReachability == null
+                ? (onWifi ? getAurgaLanUrl() : getAurgaLteUrl())
+                : lastKvmReachability.recommendedServerUrl(onWifi);
+        String result = "Copy the server URL from the AURGA tab.";
         try {
             ClipboardManager cb = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cb != null) {
-                cb.setPrimaryClip(ClipData.newPlainText("AURGA Stream / Cloud", clipPayload));
+                cb.setPrimaryClip(ClipData.newPlainText("AURGA private server", chosenUrl));
+                result = "Private server URL copied for Viewer sign-in.";
             }
         } catch (Exception ignored) {
         }
-        String modeLabel = onWifi ? "LAN/Wi-Fi" : "5G/LTE";
-        Toast.makeText(this, "Copied " + modeLabel + " AURGA Endpoint (" + clipPayload + ") · Cloud: " + chosenUrl, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, result, Toast.LENGTH_LONG).show();
         Intent launch = getPackageManager().getLaunchIntentForPackage("com.qstec.aurgaviewer");
         if (launch != null) {
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(launch);
-            setActivity("Copied " + modeLabel + " AURGA endpoint (" + clipPayload + ") & opened AURGA Viewer.");
+            setActivity(result + " Opened AURGA Viewer.");
         } else {
-            setActivity("Copied " + clipPayload + " — install AURGA Viewer from DEV-ROUTER Release Hub.");
+            setActivity("Install AURGA Viewer from the DEV-ROUTER Release Hub.");
             openExternalNasUrl((onWifi ? getUpdateLanUrl() : getUpdateLteUrl()) + "/files/AURGA-Viewer-Android.apk", "AURGA Viewer APK");
         }
     }

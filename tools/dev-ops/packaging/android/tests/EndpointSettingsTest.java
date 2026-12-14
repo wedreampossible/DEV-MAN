@@ -3,11 +3,11 @@ package org.devman.fieldops;
 public final class EndpointSettingsTest {
     public static void main(String[] args) {
         expect("saved tailscale bridge",
-                EndpointSettings.clean(" http://100.64.0.10:18443/ ", EndpointSettings.DEFAULT_BRIDGE_URL),
-                "http://100.64.0.10:18443");
+                EndpointSettings.clean(" http://198.51.100.41:18443/ ", EndpointSettings.DEFAULT_BRIDGE_URL),
+                "http://198.51.100.41:18443");
         expect("saved tailscale ollama",
-                EndpointSettings.clean("http://100.64.0.20:11434", EndpointSettings.DEFAULT_OLLAMA_URL),
-                "http://100.64.0.20:11434");
+                EndpointSettings.clean("http://198.51.100.42:11434", EndpointSettings.DEFAULT_OLLAMA_URL),
+                "http://198.51.100.42:11434");
         expect("saved nas bridge",
                 EndpointSettings.clean(" http://dev-nas.local:18445/ ", EndpointSettings.DEFAULT_NAS_URL),
                 "http://dev-nas.local:18445");
@@ -57,7 +57,7 @@ public final class EndpointSettingsTest {
                 "http://dev-nas.lan:18445/",
                 "http://dev-nas.lan:18445",
                 "https://dev-nas.example.invalid:18445/",
-                "http://100.64.0.25:18445/",
+                "http://198.51.100.43:18445/",
                 false);
         expect("wifi nas prefers configured/lan first",
                 wifiNas.get(0),
@@ -66,14 +66,14 @@ public final class EndpointSettingsTest {
                 "http://dev-nas.lan:18445/",
                 "http://dev-nas.lan:18445",
                 "https://dev-nas.example.invalid:18445/",
-                "http://100.64.0.25:18445/",
+                "http://198.51.100.43:18445/",
                 true);
         expect("5g/lte nas prefers tailscale https first",
                 lteNas.get(0),
                 "https://dev-nas.example.invalid:18445");
         expect("5g/lte nas falls back to tailscale http second",
                 lteNas.get(1),
-                "http://100.64.0.25:18445");
+                "http://198.51.100.43:18445");
         System.out.println("EndpointSettingsTest: PASS");
     }
 

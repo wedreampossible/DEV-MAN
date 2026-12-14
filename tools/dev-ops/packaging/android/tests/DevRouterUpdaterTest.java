@@ -28,7 +28,7 @@ public final class DevRouterUpdaterTest {
                 + "        \"lan\": \"http://dev-router.lan:18488/files/DEV-APP.apk\",\n"
                 + "        \"lan_node\": \"http://dev-node.lan:18488/files/DEV-APP.apk\",\n"
                 + "        \"lte_https\": \"https://dev-node.example.invalid:8488/files/DEV-APP.apk\",\n"
-                + "        \"lte_tailscale\": \"http://100.64.0.10:18488/files/DEV-APP.apk\"\n"
+                + "        \"lte_tailscale\": \"http://198.51.100.41:18488/files/DEV-APP.apk\"\n"
                 + "      }\n"
                 + "    },\n"
                 + "    \"com.wilko.devnet.mobile\": {\n"
@@ -59,7 +59,7 @@ public final class DevRouterUpdaterTest {
         List<String> wifiOrder = DevRouterUpdater.orderedHubBases(
                 "http://dev-router.lan:18488/",
                 "https://dev-node.example.invalid:8488/",
-                "http://100.64.0.10:18488/",
+                "http://198.51.100.41:18488/",
                 false);
         if (!"http://dev-router.lan:18488".equals(wifiOrder.get(0))) {
             throw new AssertionError("Wi-Fi order should try LAN first, got " + wifiOrder);
@@ -67,7 +67,7 @@ public final class DevRouterUpdaterTest {
         List<String> lteOrder = DevRouterUpdater.orderedHubBases(
                 "http://dev-router.lan:18488/",
                 "https://dev-node.example.invalid:8488/",
-                "http://100.64.0.10:18488/",
+                "http://198.51.100.41:18488/",
                 true);
         if (!"https://dev-node.example.invalid:8488".equals(lteOrder.get(0))) {
             throw new AssertionError("5G/LTE order should try Tailscale HTTPS first, got " + lteOrder);
@@ -116,7 +116,7 @@ public final class DevRouterUpdaterTest {
                 true, true, false,
                 "http://dev-router.lan:18480",
                 "https://dev-node.example.invalid:8448",
-                "100.64.0.10:36459");
+                "198.51.100.41:36459");
         if (!"http://dev-router.lan:18480".equals(kvm.recommendedServerUrl(true))) {
             throw new AssertionError("On Wi-Fi with LAN online, expected LAN Private Cloud URL");
         }
@@ -125,15 +125,20 @@ public final class DevRouterUpdaterTest {
         }
 
         // Verify AURGA Anywhere Roaming JSON parser
+        long now = System.currentTimeMillis();
         String anywhereJson = "{\n"
                 + "  \"ok\": true,\n"
+                + "  \"observed_at_ms\": " + now + ",\n"
+                + "  \"observation_status\": \"current\", \"state\": \"relay_ready\",\n"
+                + "  \"measurement_host\": \"DEV-NODE\", \"hdmi_edid_present\": true,\n"
+                + "  \"audio_default_aurga\": true,\n"
                 + "  \"attached_host\": \"DEV-NODE\",\n"
                 + "  \"transport_mode\": \"wlan0_direct_ap_bridge\",\n"
                 + "  \"hdmi_mode\": \"1920x1080 @ 60.00 Hz (0,0)\",\n"
                 + "  \"audio_volume_pct\": 100,\n"
                 + "  \"usb_hid_present\": true,\n"
                 + "  \"lan_stream_endpoint\": \"dev-node.lan:36459\",\n"
-                + "  \"lte_stream_endpoint\": \"100.64.0.10:36459\"\n"
+                + "  \"lte_stream_endpoint\": \"198.51.100.41:36459\"\n"
                 + "}\n";
         DevRouterUpdater.KvmReachability parsed = DevRouterUpdater.parseAurgaAnywhereJson(
                 anywhereJson, "http://dev-router.lan:18480", "https://dev-node.example.invalid:8448", true, true, true);
@@ -143,6 +148,26 @@ public final class DevRouterUpdaterTest {
         if (!"dev-node.lan:36459".equals(parsed.streamEndpoint)) {
             throw new AssertionError("Expected lan_stream_endpoint, got: " + parsed.streamEndpoint);
         }
+
+        for (String bad : new String[]{null, "{}", anywhereJson.replace("current", "stale"),
+                anywhereJson.replace(Long.toString(now), Long.toString(now - 46000)),
+                anywhereJson.replace(Long.toString(now), Long.toString(now + 15000)),
+                anywhereJson.replace("\"ok\": true", "\"ok\": false"),
+                anywhereJson.replace("\"measurement_host\": \"DEV-NODE\"", "\"measurement_host\": \"DEV-NAS\"")}) {
+            DevRouterUpdater.KvmReachability missing = DevRouterUpdater.parseAurgaAnywhereJson(bad, "", "", true, true, true);
+            if (missing.usbHidPresent != null || missing.audioVolumePct >= 0 || !"unconfirmed".equals(missing.hdmiMode))
+                throw new AssertionError("Unverified hardware readings");
+        }
+        if (DevRouterUpdater.parseAurgaAnywhereJson(anywhereJson, "", "", true, true, true).streamActive != null)
+            throw new AssertionError("Reachability alone cannot confirm media");
+        String live = anywhereJson.replaceFirst("[{]", "{\"stream_active\": true,");
+        if (!Boolean.TRUE.equals(DevRouterUpdater.parseAurgaAnywhereJson(live, "", "", true, true, true).streamActive))
+            throw new AssertionError("Missing explicit media evidence");
+        DevRouterUpdater.KvmReachability muted = DevRouterUpdater.parseAurgaAnywhereJson(
+                anywhereJson.replace("pct\": 100", "pct\": 0").replace("hid_present\": true", "hid_present\": false"),
+                "", "", true, true, true);
+        if (!Boolean.FALSE.equals(muted.usbHidPresent) || muted.audioVolumePct != 0 || muted.current(now + 45001))
+            throw new AssertionError("Explicit negatives or stale sample misreported");
 
         System.out.println("DevRouterUpdaterTest: PASS");
     }

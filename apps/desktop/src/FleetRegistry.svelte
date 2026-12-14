@@ -42,10 +42,16 @@
     update_hub_online?: boolean;
     update_hub_endpoint?: string;
     lte_hub_configured?: boolean;
-    attached_host?: string;
-    hdmi_mode?: string;
-    audio_volume_pct?: number;
-    transport_mode?: string;
+    target?: {
+      observation: 'detected' | 'unavailable' | 'stale' | 'disconnected';
+      observed_at_ms: number | null;
+      attached_host: string | null;
+      hdmi_mode: string | null;
+      usb_hid_present: boolean | null;
+      audio_volume_pct: number | null;
+      browser_desktop_supported: boolean;
+      stream_active: boolean | null;
+    };
     stream_endpoint?: string;
     stream_online?: boolean;
     release_count?: number;
@@ -102,6 +108,14 @@
   let detected = $state<Record<string, boolean | string>>({});
   let overrides = $state<LocalOverrides>({});
   let aurgaHub = $state<AurgaHubStatus>({});
+  let clockMs = $state(Date.now());
+  const target = $derived(aurgaHub.target);
+  const expired = $derived(target?.observed_at_ms != null && clockMs - target.observed_at_ms > 45_000);
+  const current = $derived(!expired && target?.observation === 'detected' ? target : undefined);
+  const targetLabel = $derived(expired || target?.observation === 'stale' ? 'Reading expired'
+    : target?.observation === 'disconnected' ? 'Stick offline'
+    : current?.attached_host === 'EXTERNAL-HDMI-TARGET' ? 'Host unidentified'
+    : current?.attached_host ?? 'Target unknown');
   let localUpdate = $state<LocalSystemUpdate>({});
   let nasSnap = $state<NasQuickSnapshot>({});
   let quickDownloadUrl = $state('');
@@ -170,7 +184,7 @@
       const res = snap?.action_result;
       if (res?.detected) detected = res.detected;
       if (res?.overrides) overrides = res.overrides;
-      if (res?.aurga_hub) aurgaHub = res.aurga_hub;
+      aurgaHub = res?.aurga_hub ?? {};
       if (res?.local_system_update) localUpdate = res.local_system_update;
       void refreshNasQuick();
       if (!statusBanner && (snap?.status_message || snap?.notice)) {
@@ -201,9 +215,10 @@
       const res = snap?.action_result;
       if (res?.detected) detected = res.detected;
       if (res?.overrides) overrides = res.overrides;
-      if (res?.aurga_hub) aurgaHub = res.aurga_hub;
+      aurgaHub = res?.aurga_hub ?? {};
       statusBanner = snap?.status_message || snap?.notice || 'Probed AURGA Private Cloud & DEV-ROUTER Update Hub.';
     } catch (e) {
+      aurgaHub = {};
       errorBanner = typeof e === 'string' ? e : 'Could not probe AURGA Private Cloud & DEV-ROUTER Update Hub.';
     } finally {
       loading = false;
@@ -281,6 +296,8 @@
 
   onMount(() => {
     void refreshRegistry();
+    const timer = window.setInterval(() => { clockMs = Date.now(); }, 1000);
+    return () => window.clearInterval(timer);
   });
 </script>
 
@@ -374,29 +391,29 @@
     <article class="fleet-card aurga-featured-card">
       <div class="card-top">
         <div>
-          <span class="cat-tag">Universal Plug-Anywhere KVM &amp; Zero-Drive OTA Engine</span>
-          <h2>AURGA Anywhere KVM &amp; DEV-ROUTER Self-Update Hub</h2>
+          <span class="cat-tag">DEV-CAPTURE and device updates</span>
+          <h2>DEV-CAPTURE Physical HDMI Target</h2>
         </div>
-        <span class={`status-badge ${aurgaHub.cloud_online && aurgaHub.update_hub_online ? 'badge-done' : 'badge-progress'}`}>
-          {aurgaHub.cloud_online && aurgaHub.update_hub_online ? `LIVE · PLUGGED INTO ${aurgaHub.attached_host || 'DEV-NODE'}` : 'CONFIGURED'}
-        </span>
+        <span class="status-badge badge-progress">{targetLabel}</span>
       </div>
       <p class="desc">
-        Universal roaming <strong>AURGA Anywhere KVM</strong> locator + self-hosted <code>aurgatech/webserver</code> Private Cloud
-        (<code>:18480</code> LAN / <code>:8448</code> 5G-LTE Tailscale HTTPS), multi-port live stream relay (<code>:36459</code>),
-        48 kHz HDMI LPCM stereo + 4-channel USB HID/Multi-Touch/Stylus workbench, and cryptographic SHA-256
-        <code>DEV-ROUTER</code> Update Hub (<code>:18488</code> LAN / <code>:8488</code> 5G-LTE) serving <strong>DEV-APP v2.5.2</strong>,
-        <strong>DEV-NET Mobile v0.3.2</strong>, <strong>AURGA Viewer</strong>, and Git bundles.
+        Confirm the picture and controls in AURGA Viewer. The browser desktop only controls DEV-NODE.
+        {#if target?.observed_at_ms}
+          Last observed {new Date(target.observed_at_ms).toLocaleString()}.
+        {/if}
       </p>
       <div class="kvm-pill-row">
-        <span class="status-badge badge-done">
-          Plugged-Into Host: {aurgaHub.attached_host || 'DEV-NODE'} ({aurgaHub.hdmi_mode || '1920x1080 @ 60Hz'} · 48kHz Audio {aurgaHub.audio_volume_pct ?? 100}%)
-        </span>
+        <span class="status-badge badge-progress">HDMI {current?.hdmi_mode ?? 'unconfirmed'}</span>
+        <span class="status-badge badge-progress">USB input {current?.usb_hid_present == null ? 'unconfirmed' : current.usb_hid_present ? 'detected' : 'absent'}</span>
+        <span class="status-badge badge-progress">Output volume {current?.audio_volume_pct == null ? 'unconfirmed' : current.audio_volume_pct + '%'}</span>
         <span class={`status-badge ${aurgaHub.cloud_online ? 'badge-done' : 'badge-pending'}`}>
           Private Cloud (:18480/:8448): {aurgaHub.cloud_online ? `ONLINE (${aurgaHub.cloud_users ?? 0} users · ${aurgaHub.cloud_devices ?? 0} bound)` : 'STANDBY'}
         </span>
-        <span class={`status-badge ${aurgaHub.stream_online ? 'badge-done' : 'badge-progress'}`}>
-          Live Stream (:36459): {aurgaHub.stream_online ? 'LIVE RELAY READY' : 'ARMED'}
+        <span class={`status-badge ${current ? 'badge-done' : 'badge-progress'}`}>
+          {current ? 'Relay Ready' : 'Relay unconfirmed'}
+        </span>
+        <span class={`status-badge ${current?.stream_active === true ? 'badge-done' : 'badge-pending'}`}>
+          {current?.stream_active === true ? 'Live Stream Active' : current?.stream_active === false ? 'Stream inactive' : 'Stream unconfirmed'}
         </span>
         <span class={`status-badge ${aurgaHub.update_hub_online ? 'badge-done' : 'badge-pending'}`}>
           DEV-ROUTER Update Hub (:18488/:8488): {aurgaHub.update_hub_online ? `ONLINE (${aurgaHub.release_count ?? 0} SHA-256 artifacts)` : 'STANDBY'}
@@ -417,7 +434,7 @@
           disabled={detected.aurga_viewer !== true}
           onclick={() => launchApp('aurga_viewer')}
         >
-          Control via AURGA Viewer
+          Open AURGA Viewer
         </button>
         <button
           type="button"
@@ -427,8 +444,11 @@
         >
           Open AURGA Hardware Lab
         </button>
-        <button type="button" class="secondary-btn" onclick={() => launchApp('browser_remote_kvm')}>
-          Open Live Browser KVM
+        <button type="button" class="secondary-btn" disabled={detected.devcapture_studio !== true} onclick={() => launchApp('devcapture_studio')}>
+          Open DEV-CAPTURE Studio
+        </button>
+        <button type="button" class="secondary-btn" disabled={current?.browser_desktop_supported !== true} onclick={() => launchApp('browser_remote_kvm')}>
+          DEV-NODE Local Desktop{current?.browser_desktop_supported ? '' : ' unavailable'}
         </button>
         <button type="button" class="secondary-btn" onclick={() => launchApp('dev_router_update_hub')}>
           Open DEV-ROUTER Update Hub

@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn probe_command_applies_tool_configuration_isolation() {
-        let home = Path::new("/private/home");
+        let home = Path::new("/private/profile");
         let command = probe_command(Path::new("/usr/bin/true"), &["--version"], OsStr::new("/usr/bin"), home);
         let envs: BTreeMap<String, String> = command
             .get_envs()
@@ -830,7 +830,7 @@ mod tests {
             .collect();
         let get = |k: &str| envs.get(k).map(String::as_str);
         // The caller's real HOME never reaches the child.
-        assert_eq!(get("HOME"), Some("/private/home"));
+        assert_eq!(get("HOME"), Some("/private/profile"));
         assert_ne!(get("HOME").map(OsString::from), std::env::var_os("HOME"));
         for (k, v) in [
             ("PYTHONNOUSERSITE", "1"),
@@ -838,14 +838,14 @@ mod tests {
             ("PIP_CONFIG_FILE", "/dev/null"),
             ("PIP_DISABLE_PIP_VERSION_CHECK", "1"),
             ("PIP_NO_INDEX", "1"),
-            ("NPM_CONFIG_USERCONFIG", "/private/home/.npmrc"),
-            ("NPM_CONFIG_GLOBALCONFIG", "/private/home/npmrc-global"),
+            ("NPM_CONFIG_USERCONFIG", "/private/profile/.npmrc"),
+            ("NPM_CONFIG_GLOBALCONFIG", "/private/profile/npmrc-global"),
             ("NPM_CONFIG_OFFLINE", "true"),
             ("GIT_CONFIG_GLOBAL", "/dev/null"),
             ("GIT_CONFIG_SYSTEM", "/dev/null"),
             ("GIT_CONFIG_NOSYSTEM", "1"),
             ("GIT_TERMINAL_PROMPT", "0"),
-            ("GRADLE_USER_HOME", "/private/home/.gradle"),
+            ("GRADLE_USER_HOME", "/private/profile/.gradle"),
             ("COREPACK_ENABLE_NETWORK", "0"),
             ("RUSTUP_AUTO_INSTALL", "0"),
         ] {

@@ -26,13 +26,11 @@ fi
 if [ -x "$HOME/.local/share/jdk-21/bin/javac" ]; then
   JAVA_BIN="$HOME/.local/share/jdk-21/bin/java"
   JAVAC_BIN="$HOME/.local/share/jdk-21/bin/javac"
-  KEYTOOL_BIN="$HOME/.local/share/jdk-21/bin/keytool"
   export JAVA_HOME="$HOME/.local/share/jdk-21"
   export PATH="$JAVA_HOME/bin:$PATH"
 else
   JAVA_BIN="$(command -v java)"
   JAVAC_BIN="$(command -v javac)"
-  KEYTOOL_BIN="$(command -v keytool)"
 fi
 
 D8_JAR="$BUILD_TOOLS_DIR/lib/d8.jar"
@@ -40,7 +38,10 @@ AAPT2_BIN="${BUILD_TOOLS_DIR}/aapt2"
 ZIPALIGN_BIN="${BUILD_TOOLS_DIR}/zipalign"
 APKSIGNER_BIN="${BUILD_TOOLS_DIR}/apksigner"
 
-BUILD="$PROJ/build"
+umask 077
+mkdir -p "$HOME/.cache/devman"
+BUILD="$(mktemp -d "$HOME/.cache/devman/dev-app.XXXXXXXX")"
+echo "Private build directory: $BUILD"
 RELEASE_DIR="${DEV_OPS_RELEASE_DIR:-$HOME/DEV-NODE/DEV-OPS-Release}"
 COMPAT_DIR="$HOME/DEV-NODE/Field-Ops-USB-Release"
 if [ -f "$HOME/.config/devman/android-signing/fieldops-release.jks" ]; then
@@ -49,8 +50,7 @@ else
   KEYSTORE="$HOME/.config/dev-node/fieldops-release.jks"
 fi
 
-rm -rf "$BUILD"
-mkdir -p "$BUILD/compiled_res" "$BUILD/gen" "$BUILD/classes" "$BUILD/test_classes" "$BUILD/dex" "$BUILD/staged_assets/drivers" "$PROJ/assets/drivers" "$RELEASE_DIR" "$(dirname "$KEYSTORE")"
+mkdir -p "$BUILD/compiled_res" "$BUILD/gen" "$BUILD/classes" "$BUILD/test_classes" "$BUILD/dex" "$BUILD/staged_assets/drivers"
 
 echo "=== [0/6] Running JVM Unit Tests (EndpointSettingsTest + DevRouterUpdaterTest) ==="
 "$JAVAC_BIN" --release 11 -encoding UTF-8 -d "$BUILD/test_classes" \
@@ -61,27 +61,25 @@ echo "=== [0/6] Running JVM Unit Tests (EndpointSettingsTest + DevRouterUpdaterT
 "$JAVA_BIN" -cp "$BUILD/test_classes" org.devman.fieldops.EndpointSettingsTest
 "$JAVA_BIN" -cp "$BUILD/test_classes" org.devman.fieldops.DevRouterUpdaterTest
 
-echo "=== [1/6] Staging bundled firmware & untracked local fleet defaults into build staging ==="
-cp -R "$PROJ/assets/." "$BUILD/staged_assets/"
-for src in \
-  /lib/firmware/ath9k_htc/htc_9271-1.4.0.fw \
-  /lib/firmware/rtl_bt/rtl8761bu_fw.bin \
-  /lib/firmware/rtl_bt/rtl8761bu_config.bin \
-  /etc/udev/rules.d/99-devnode-rf-lab.rules \
-  /etc/modprobe.d/blacklist-rtlsdr-v4.conf; do
-  if [ -f "$src" ]; then
-    cp -f "$src" "$BUILD/staged_assets/drivers/"
-  fi
-done
-if [ -f /lib/firmware/ath9k_htc/htc_9271-1.4.0.fw ]; then
-  cp -f /lib/firmware/ath9k_htc/htc_9271-1.4.0.fw "$BUILD/staged_assets/drivers/htc_9271.fw"
+echo "=== [1/6] Staging the source-controlled application assets ==="
+if [[ -d "$PROJ/assets" ]]; then
+  git -C "$PROJ" ls-files -z -- assets | while IFS= read -r -d '' asset; do
+    [[ -f "$PROJ/$asset" && ! -L "$PROJ/$asset" ]] || exit 1
+    install -D -m 0600 "$PROJ/$asset" "$BUILD/staged_assets/${asset#assets/}"
+  done
 fi
 
-if [ -f "$HOME/.config/devman/fleet-local-overrides.json" ]; then
+# Keep private endpoint defaults out of source control and unsigned test artifacts.
+if [[ "${1:-}" != "--unsigned" && -f "$HOME/.config/devman/fleet-local-overrides.json" ]]; then
   python3 - "$HOME/.config/devman/fleet-local-overrides.json" "$BUILD/staged_assets/fleet-defaults.json" <<'PYOVR'
 import json, sys
 from pathlib import Path
-src = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+import os, stat
+p = Path(sys.argv[1])
+st = p.lstat()
+if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid() or stat.S_IMODE(st.st_mode) != 0o600:
+    raise SystemExit("Private fleet defaults must be owner-only.")
+src = json.loads(p.read_text(encoding="utf-8"))
 nas_ts = src.get("dev_nas_ts_fqdn", "")
 nas_ts_ip = src.get("dev_nas_ts_ip", "") or (src.get("dev_nas", {}) or {}).get("tailscale_ip", "")
 nas_ip = src.get("dev_nas_lan_ip", "")
@@ -146,40 +144,37 @@ with zipfile.ZipFile(sys.argv[1], "a") as zf:
     zf.write(sys.argv[2], "classes.dex", compress_type=zipfile.ZIP_DEFLATED)
 PYZIP
 
-echo "=== [5/6] Page-aligning (zipalign -p 4) & signing v1/v2/v3 DEV-APP.apk ==="
+echo "=== [5/6] Aligning DEV-APP.apk ==="
 "$ZIPALIGN_BIN" -p -f 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
 
-if [ ! -f "$KEYSTORE" ]; then
-  "$KEYTOOL_BIN" -genkeypair \
-    -keystore "$KEYSTORE" \
-    -storepass "devnode-fieldops-local" \
-    -keypass "devnode-fieldops-local" \
-    -alias "fieldops" \
-    -keyalg RSA \
-    -keysize 2048 \
-    -validity 10000 \
-    -dname "CN=DEV-OPS, OU=RF Lab, O=DEV-MAN, L=Lab, ST=WA, C=US"
-  chmod 0600 "$KEYSTORE"
+if [[ "${1:-}" == "--unsigned" ]]; then
+  echo "Unsigned test artifact only: $BUILD/aligned.apk"
+  exit 0
 fi
-
-rm -f "$RELEASE_DIR/"*.apk.idsig
-OUT_APK="$RELEASE_DIR/DEV-APP.apk"
+if [[ ! -f "$KEYSTORE" || -L "$KEYSTORE" || ! -O "$KEYSTORE" || $(stat -c %a "$KEYSTORE") != 600 ]]; then
+  echo "An existing owner-only release keystore is required." >&2
+  exit 1
+fi
+: "${DEV_APP_KS_PASS:?Provide the private signing input outside the source tree}"
+export DEV_APP_KEY_PASS="${DEV_APP_KEY_PASS:-$DEV_APP_KS_PASS}"
+mkdir -p "$RELEASE_DIR"
+OUT_APK="$BUILD/DEV-APP.apk"
 "$APKSIGNER_BIN" sign \
   --ks "$KEYSTORE" \
   --ks-key-alias "fieldops" \
-  --ks-pass "pass:devnode-fieldops-local" \
-  --key-pass "pass:devnode-fieldops-local" \
+  --ks-pass env:DEV_APP_KS_PASS \
+  --key-pass env:DEV_APP_KEY_PASS \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
   --out "$OUT_APK" \
   "$BUILD/aligned.apk"
-rm -f "$OUT_APK.idsig"
-ln -sfn "$OUT_APK" "$RELEASE_DIR/DEV-OPS-NetHunter.apk"
-
 echo "=== [6/6] Verifying signed DEV-APP.apk signature & manifest ==="
 "$APKSIGNER_BIN" verify --verbose "$OUT_APK"
 "$AAPT2_BIN" dump badging "$OUT_APK" | grep -E "package:|application-label:" || true
+install -m 0600 "$OUT_APK" "$RELEASE_DIR/DEV-APP.apk"
+OUT_APK="$RELEASE_DIR/DEV-APP.apk"
+ln -sfn "$OUT_APK" "$RELEASE_DIR/DEV-OPS-NetHunter.apk"
 ls -lh "$OUT_APK"
 mkdir -p "$COMPAT_DIR"
 ln -sfn "$OUT_APK" "$COMPAT_DIR/DEV-NODE-Field-Ops-NetHunter.apk"
